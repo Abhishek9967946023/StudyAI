@@ -25,6 +25,28 @@ function resolveApiBaseUrl() {
 
 const BASE_URL = resolveApiBaseUrl();
 
+export function resolveApiUrl(endpoint) {
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${BASE_URL}${cleanEndpoint}`;
+}
+
+function isLocalBrowserSession() {
+  if (typeof window === 'undefined' || !window.location) return false;
+  return ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+}
+
+function isExternalApiConfigured() {
+  const configured = import.meta.env.VITE_API_BASE_URL;
+  if (!configured) return false;
+  if (typeof window === 'undefined' || !window.location) return true;
+  try {
+    const targetOrigin = new URL(configured, window.location.origin).origin;
+    return targetOrigin !== window.location.origin;
+  } catch {
+    return true;
+  }
+}
+
 export class ApiError extends Error {
   constructor(message, status, data = null) {
     super(message);
@@ -35,10 +57,10 @@ export class ApiError extends Error {
 }
 
 export async function checkBackendHealth() {
-  const isBrowserLocal = typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:';
-  const candidates = isBrowserLocal
+  const preferLocalProxy = isLocalBrowserSession() || !isExternalApiConfigured();
+  const candidates = preferLocalProxy
     ? ['/api/health/', `${BASE_URL}/api/health/`]
-    : [`${BASE_URL}/api/health/`, '/api/health/'];
+    : [`${BASE_URL}/api/health/`];
   const uniqueCandidates = [...new Set(candidates)];
   for (const testUrl of uniqueCandidates) {
     try {
@@ -46,7 +68,8 @@ export async function checkBackendHealth() {
       const timeoutId = setTimeout(() => controller.abort(), 5000);
       const res = await fetch(testUrl, { signal: controller.signal, credentials: 'include' });
       clearTimeout(timeoutId);
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         return { isOnline: true, data, endpoint: testUrl };
       }
@@ -57,17 +80,49 @@ export async function checkBackendHealth() {
   return { isOnline: false, data: null, endpoint: null };
 }
 
+export async function downloadAuthenticatedFile(endpoint, fallbackFilename = 'StudyAI_Export') {
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  const targetUrl = isLocalBrowserSession() || !isExternalApiConfigured()
+    ? cleanEndpoint
+    : `${BASE_URL}${cleanEndpoint}`;
+
+  const authToken = typeof window !== 'undefined' ? localStorage.getItem('studyai_auth_token') : null;
+  const res = await fetch(targetUrl, {
+    method: 'GET',
+    credentials: 'include',
+    headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
+  });
+
+  if (!res.ok) {
+    throw new ApiError(`Export failed (${res.status}).`, res.status);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+}
+
 /**
  * Standard fetch wrapper with centralized error handling and automatic proxy fallback
  */
 export async function apiRequest(endpoint, options = {}) {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   
-  // Prefer the same-origin Vite proxy (/api/...) when served over HTTP/HTTPS to avoid CORS/cookie mismatches; fallback to BASE_URL
-  const isHttpContext = typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:';
-  const candidateUrls = isHttpContext
+  // In local dev use same-origin Vite proxy first; on separated hosting (Cloudflare Pages -> Render) call external BASE_URL directly
+  const preferLocalProxy = isLocalBrowserSession() || !isExternalApiConfigured();
+  const candidateUrls = preferLocalProxy
     ? [cleanEndpoint, `${BASE_URL}${cleanEndpoint}`]
-    : [`${BASE_URL}${cleanEndpoint}`, cleanEndpoint];
+    : [`${BASE_URL}${cleanEndpoint}`];
 
   // Remove duplicates
   const uniqueUrls = [...new Set(candidateUrls)];
@@ -154,6 +209,14 @@ export async function apiRequest(endpoint, options = {}) {
 
       // Handle 204 No Content
       if (response.status === 204) return null;
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new ApiError(
+          `Unexpected non-JSON response from API (${targetUrl}). Ensure VITE_API_BASE_URL points to your live Django backend.`,
+          response.status || 502
+        );
+      }
 
       return await response.json();
     } catch (err) {

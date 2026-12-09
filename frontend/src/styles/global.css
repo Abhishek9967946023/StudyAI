@@ -101,13 +101,106 @@ h1, h2, h3, h4, h5, h6, .heading-font {
 }
 
 @media (max-width: 1024px) {
+  .sa-sidebar {
+    display: none !important;
+  }
+  .sa-bottom-nav {
+    display: flex !important;
+    height: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  }
   .app-main {
     padding-left: 0;
-    padding-bottom: 72px; /* BottomNav space */
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
   .content-container {
-    padding: 1.25rem 1rem 4rem 1rem;
+    padding: 1.15rem 1rem calc(5rem + env(safe-area-inset-bottom, 0px)) 1rem;
   }
+  .sa-topbar {
+    padding: 10px 14px !important;
+  }
+  .sa-copilot-fab {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 14px !important;
+    width: 48px !important;
+    height: 48px !important;
+  }
+  .sa-copilot-panel {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 12px !important;
+    max-width: calc(100vw - 24px) !important;
+    height: min(500px, calc(100dvh - 148px)) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .sa-topbar-desktop-actions {
+    display: none !important;
+  }
+  .sa-results-hero {
+    grid-template-columns: 1fr !important;
+    text-align: center;
+    justify-items: center;
+    gap: 20px !important;
+  }
+  .sa-results-diag-grid,
+  .sa-history-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .sa-exam-layout {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .sa-topbar-user-name,
+  .sa-topbar-brand-pill {
+    display: none !important;
+  }
+  .sa-copilot-panel {
+    left: 12px !important;
+    width: auto !important;
+  }
+}
+
+/* Overflow & Equation Safety Across Mobile Screens */
+.study-markdown-content {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+  max-width: 100%;
+}
+.study-markdown-content pre,
+.study-markdown-content table,
+.katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+.sa-exam-layout {
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  gap: 24px;
+  align-items: start;
+}
+.sa-results-hero {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 32px;
+  align-items: center;
+}
+.sa-results-diag-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 24px;
+}
+.sa-history-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
 }
 
 /* Animations */

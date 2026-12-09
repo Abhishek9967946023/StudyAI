@@ -19,7 +19,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 from pathlib import Path
 from django.conf import settings
-from django.http import JsonResponse, FileResponse
+from django.http import JsonResponse, FileResponse, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from .models import (
@@ -238,6 +238,9 @@ def health_check(request):
     except Exception:
         storage_healthy = False
 
+    from .storage_service import get_storage_health
+    storage_meta = get_storage_health()
+
     ollama_info = check_ollama_status()
     ai_provider_info = check_ai_provider_status(ollama_status=ollama_info)
     is_healthy = db_healthy and storage_healthy
@@ -252,7 +255,10 @@ def health_check(request):
             "attempts_stored": attempt_count
         },
         "storage": {
-            "status": "healthy" if storage_healthy else "unhealthy"
+            "status": "healthy" if storage_healthy else "unhealthy",
+            "mode": storage_meta.get("mode", "local_filesystem"),
+            "persistent": storage_meta.get("persistent", True),
+            **({"warning": storage_meta["warning"]} if storage_meta.get("warning") else {})
         },
         "ollama": {
             "status": "available" if ollama_info.get("is_online") else "unavailable",
@@ -709,12 +715,11 @@ def delete_document_view(request, doc_id):
     if doc.user and doc.user != user and not getattr(user, 'is_staff', False):
         return JsonResponse({"error": "Forbidden: You do not have permission to delete this material."}, status=403)
 
-    # Safely delete physical file if on disk
+    # Safely delete physical file (local cache and cloud object storage)
     if doc.file_path:
         try:
-            full_path = os.path.join(settings.MEDIA_ROOT, doc.file_path) if hasattr(settings, 'MEDIA_ROOT') else doc.file_path
-            if os.path.isfile(full_path):
-                os.remove(full_path)
+            from .storage_service import delete_document_file
+            delete_document_file(doc.file_path)
         except Exception as e:
             logger.warning(f"Could not remove physical file for doc {doc.id}: {e}")
 
@@ -767,9 +772,8 @@ def bulk_delete_documents_view(request):
     for doc in qs:
         if doc.file_path:
             try:
-                full_path = os.path.join(settings.MEDIA_ROOT, doc.file_path) if hasattr(settings, 'MEDIA_ROOT') else doc.file_path
-                if os.path.isfile(full_path):
-                    os.remove(full_path)
+                from .storage_service import delete_document_file
+                delete_document_file(doc.file_path)
             except Exception:
                 pass
         deleted_ids.append(doc.id)
@@ -1969,18 +1973,25 @@ def download_document_file_view(request, doc_id):
     if not doc.file_path:
         return JsonResponse({"error": "No physical file associated with this document (e.g. pasted text)."}, status=404)
 
-    media_root = Path(settings.MEDIA_ROOT).resolve()
-    full_path = (Path(settings.BASE_DIR) / doc.file_path).resolve()
-
-    # Enforce strict path traversal check: must reside inside MEDIA_ROOT
-    if not (full_path == media_root or media_root in full_path.parents):
+    from .storage_service import resolve_local_file_path, read_document_bytes
+    try:
+        full_path = resolve_local_file_path(doc.file_path)
+    except ValueError:
         return JsonResponse({"error": "Access denied: file location is outside permissible storage boundary."}, status=403)
 
-    if not full_path.is_file():
+    filename = doc.filename or full_path.name
+    if full_path.is_file():
+        response = FileResponse(open(full_path, 'rb'), as_attachment=True, filename=filename)
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    try:
+        file_bytes = read_document_bytes(doc.file_path)
+    except FileNotFoundError:
         return JsonResponse({"error": "Physical document file is missing from storage."}, status=404)
 
-    filename = doc.filename or full_path.name
-    response = FileResponse(open(full_path, 'rb'), as_attachment=True, filename=filename)
+    response = HttpResponse(file_bytes, content_type='application/octet-stream')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
 
@@ -3829,6 +3840,7 @@ def get_document_visual_audit_view(request, doc_id):
     })
 
 
+@csrf_exempt
 @require_http_methods(["GET", "POST"])
 def get_document_zero_defect_audit_view(request, doc_id):
     """
@@ -3903,6 +3915,7 @@ def get_document_zero_defect_audit_view(request, doc_id):
     })
 
 
+@csrf_exempt
 @require_http_methods(["GET", "POST"])
 def get_document_deep_content_audit_view(request, doc_id):
     """
@@ -3978,6 +3991,7 @@ def get_document_deep_content_audit_view(request, doc_id):
     })
 
 
+@csrf_exempt
 @require_http_methods(["GET", "POST"])
 def get_document_self_repair_audit_view(request, doc_id):
     """

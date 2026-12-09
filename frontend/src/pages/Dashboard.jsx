@@ -329,7 +329,7 @@ export function Dashboard() {
       </div>
 
       {/* 3. Active Study Material & Instant Actions */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '20px' }}>
         {/* Active Document Card or Empty State */}
         <Card style={{ padding: '24px 26px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           {materialsUnavailable ? (

@@ -121,7 +121,7 @@ export function Analysis() {
       </Card>
 
       {/* Two Columns: Key Concepts & Extracted Topics with Importance */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px', marginBottom: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '20px', marginBottom: '24px' }}>
         {/* Key Concepts */}
         <Card>
           <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '16px' }}>

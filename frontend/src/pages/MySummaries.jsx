@@ -341,7 +341,7 @@ export function MySummaries() {
     return (
       <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <Skeleton height="80px" />
-        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '20px' }}>
+        <div className="summaries-split-layout" style={{ minHeight: 'auto' }}>
           <Skeleton height="500px" />
           <Skeleton height="500px" />
         </div>

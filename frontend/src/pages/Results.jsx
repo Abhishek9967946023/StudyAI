@@ -249,7 +249,7 @@ export function Results() {
       <StepGuide currentStep={4} />
 
       {/* 2. Headline Score Hero Card */}
-      <Card style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: '32px', alignItems: 'center' }}>
+      <Card className="sa-results-hero">
         <div>
           <ProgressRing 
             percent={score} 
@@ -437,7 +437,7 @@ export function Results() {
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '16px' }}>
             {weakTopics.map((topicItem, i) => {
               const importance = topicItem.importance ?? (topicItem.scorePercent < 40 ? 94 : 85);
               const performance = topicItem.scorePercent;
@@ -529,7 +529,7 @@ export function Results() {
       )}
 
       {/* 4. Main Diagnostic Grid: Dark AI Feedback & Topic Breakdown */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr', gap: '24px' }}>
+      <div className="sa-results-diag-grid">
         {/* Dark AI-Feedback Card */}
         <Card variant="dark" style={{ display: 'flex', flexDirection: 'column', gap: '18px', justifyContent: 'space-between' }}>
           <div>
@@ -1011,7 +1011,7 @@ export function Results() {
             </div>
 
             {/* Performance Comparison Tile Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '12px' }}>
               <Card style={{ padding: '14px', textAlign: 'center' }}>
                 <div style={{ fontSize: '0.74rem', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>
                   Previous Performance:
@@ -1045,7 +1045,7 @@ export function Results() {
               <div style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: '10px' }}>
                 4-Quadrant Priority Recalculation
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', alignItems: 'center' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Importance:</div>
                   <div style={{ fontSize: '1.15rem', fontWeight: 700 }}>{practiceResult.importance}%</div>

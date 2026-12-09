@@ -26,18 +26,18 @@ export function BottomNav() {
   const [showMore, setShowMore] = useState(false);
 
   const primaryItems = [
-    { to: '/dashboard', label: 'Dashboard', icon: <Sparkles size={18} /> },
+    { to: '/dashboard', label: 'Home', icon: <Sparkles size={18} /> },
     { to: '/upload', label: 'Upload', icon: <UploadCloud size={18} /> },
-    { to: '/my-summaries', label: 'Summaries', icon: <BookOpen size={18} /> },
-    { to: '/generate-exam', label: 'Exam', icon: <GraduationCap size={18} /> },
-    { to: '/results', label: 'Results', icon: <Award size={18} /> },
-    { to: '/revision', label: 'Revision', icon: <RotateCcw size={18} /> }
+    { to: '/my-summaries', label: 'Notes', icon: <BookOpen size={18} /> },
+    { to: '/generate-exam', label: 'Exam', icon: <GraduationCap size={18} /> }
   ];
 
   const moreItems = [
+    { to: '/results', label: 'Results', icon: <Award size={16} /> },
+    { to: '/revision', label: 'Revision', icon: <RotateCcw size={16} /> },
+    { to: '/workspace', label: 'Workspace', icon: <FileSearch size={16} /> },
     { to: '/analysis', label: 'AI Analysis', icon: <FileSearch size={16} /> },
-    { to: '/summary', label: 'Summary', icon: <BookOpen size={16} /> },
-    { to: '/topics', label: 'Topic Intelligence', icon: <Crosshair size={16} /> },
+    { to: '/topics', label: 'Topics', icon: <Crosshair size={16} /> },
     { to: '/questions', label: 'Question Bank', icon: <HelpCircle size={16} /> },
     { to: '/history', label: 'History', icon: <History size={16} /> },
     { to: '/settings', label: 'Settings', icon: <Settings size={16} /> }
@@ -47,6 +47,7 @@ export function BottomNav() {
     <>
       <nav
         className="sa-bottom-nav"
+        aria-label="Mobile navigation"
         style={{
           position: 'fixed',
           bottom: 0,
@@ -55,11 +56,12 @@ export function BottomNav() {
           height: '64px',
           backgroundColor: 'var(--surface)',
           borderTop: '1px solid var(--border)',
-          display: 'none', // Controlled via media query in CSS or inline style on mobile
+          display: 'none',
           alignItems: 'center',
           justifyContent: 'space-around',
           zIndex: 90,
-          padding: '0 8px'
+          padding: '0 4px',
+          backdropFilter: 'blur(12px)'
         }}
       >
         {primaryItems.map(item => (
@@ -68,14 +70,17 @@ export function BottomNav() {
             to={item.to}
             style={({ isActive }) => ({
               display: 'flex',
+              flex: 1,
               flexDirection: 'column',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: '3px',
               textDecoration: 'none',
               fontSize: '0.68rem',
               fontWeight: isActive ? 700 : 500,
               color: isActive ? 'var(--indigo)' : 'var(--muted)',
-              minWidth: '48px'
+              minWidth: 0,
+              minHeight: '44px'
             })}
           >
             {item.icon}
@@ -88,14 +93,18 @@ export function BottomNav() {
           onClick={() => setShowMore(true)}
           style={{
             display: 'flex',
+            flex: 1,
             flexDirection: 'column',
             alignItems: 'center',
+            justifyContent: 'center',
             gap: '3px',
             background: 'transparent',
             border: 'none',
             fontSize: '0.68rem',
             color: 'var(--muted)',
-            cursor: 'pointer'
+            cursor: 'pointer',
+            minWidth: 0,
+            minHeight: '44px'
           }}
         >
           <MoreHorizontal size={18} />

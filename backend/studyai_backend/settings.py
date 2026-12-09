@@ -69,6 +69,14 @@ if allowed_hosts_env:
     ALLOWED_HOSTS = [h.strip() for h in allowed_hosts_env.split(',') if h.strip()]
 else:
     ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]', 'testserver']
+    # On Google Cloud Run (K_SERVICE) or Render (RENDER_EXTERNAL_HOSTNAME / RENDER), allow assigned platform hosts
+    if os.environ.get('K_SERVICE'):
+        ALLOWED_HOSTS.extend(['.run.app', '.a.run.app'])
+    render_hostname = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '').strip()
+    if render_hostname and render_hostname not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(render_hostname)
+    elif os.environ.get('RENDER', '').lower() in ('true', '1'):
+        ALLOWED_HOSTS.append('.onrender.com')
 
 # SECURITY: CORS Allowed Origins configuration
 cors_env = os.environ.get(
@@ -76,9 +84,14 @@ cors_env = os.environ.get(
     'http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000'
 )
 cors_origins_list = [origin.strip() for origin in cors_env.split(',') if origin.strip()]
-frontend_url = os.environ.get('FRONTEND_URL')
-if frontend_url and frontend_url.strip() not in cors_origins_list:
-    cors_origins_list.append(frontend_url.strip())
+for origin_var in ('FRONTEND_URL', 'PUBLIC_APP_URL', 'CLOUD_RUN_SERVICE_URL', 'RENDER_EXTERNAL_URL'):
+    env_origin = os.environ.get(origin_var, '').strip().rstrip('/')
+    if env_origin and env_origin not in cors_origins_list:
+        cors_origins_list.append(env_origin)
+if render_hostname:
+    render_origin = f"https://{render_hostname}"
+    if render_origin not in cors_origins_list:
+        cors_origins_list.append(render_origin)
 CORS_ALLOWED_ORIGINS = cors_origins_list
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = True
@@ -89,6 +102,10 @@ if csrf_origins_env:
     CSRF_TRUSTED_ORIGINS = [o.strip() for o in csrf_origins_env.split(',') if o.strip()]
 else:
     CSRF_TRUSTED_ORIGINS = [o for o in CORS_ALLOWED_ORIGINS if o.startswith(('http://', 'https://'))]
+    if os.environ.get('K_SERVICE'):
+        CSRF_TRUSTED_ORIGINS.extend(['https://*.run.app', 'https://*.a.run.app'])
+    if os.environ.get('RENDER', '').lower() in ('true', '1') or render_hostname:
+        CSRF_TRUSTED_ORIGINS.append('https://*.onrender.com')
 
 # Document Ingestion upload sizes (25MB standard safeguard)
 MAX_UPLOAD_SIZE_BYTES = int(os.environ.get('MAX_UPLOAD_SIZE_BYTES', 25 * 1024 * 1024))
@@ -104,9 +121,16 @@ SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_HTTPONLY = False  # Required so frontend JS can read and attach X-CSRFToken
 CSRF_COOKIE_SAMESITE = 'Lax'
 
+# Reverse proxy HTTPS headers (Render / Cloudflare / Cloud Run TLS termination)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+USE_X_FORWARDED_HOST = True
+
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    if os.environ.get('CROSS_SITE_COOKIES', 'True').lower() in ('true', '1', 'yes'):
+        SESSION_COOKIE_SAMESITE = 'None'
+        CSRF_COOKIE_SAMESITE = 'None'
     if os.environ.get('DJANGO_SECURE_SSL_REDIRECT', 'False').lower() in ('true', '1', 'yes'):
         SECURE_SSL_REDIRECT = True
         SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_SECURE_HSTS_SECONDS', '31536000'))
@@ -165,6 +189,12 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
+try:
+    import whitenoise  # noqa
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
+except ImportError:
+    pass
+
 ROOT_URLCONF = 'studyai_backend.urls'
 
 TEMPLATES = [
@@ -195,16 +225,27 @@ if database_url.startswith(('postgres://', 'postgresql://')) or USE_POSTGRES:
     if database_url:
         import urllib.parse
         parsed = urllib.parse.urlparse(database_url)
+        query_params = urllib.parse.parse_qs(parsed.query)
+        db_host = parsed.hostname or 'localhost'
+        db_port = str(parsed.port or 5432)
+        sslmode = (query_params.get('sslmode', [''])[0] or '').strip()
+        if not sslmode and db_host not in ('localhost', '127.0.0.1', 'db'):
+            sslmode = 'require'
+        db_options = {'sslmode': sslmode} if sslmode else {}
         DATABASES = {
             'default': {
                 'ENGINE': 'django.db.backends.postgresql',
-                'NAME': parsed.path.lstrip('/') or 'studyai_db',
-                'USER': parsed.username or 'postgres',
-                'PASSWORD': parsed.password or '',
-                'HOST': parsed.hostname or 'localhost',
-                'PORT': str(parsed.port or 5432),
+                'NAME': urllib.parse.unquote(parsed.path.lstrip('/')) or 'studyai_db',
+                'USER': urllib.parse.unquote(parsed.username or 'postgres'),
+                'PASSWORD': urllib.parse.unquote(parsed.password or ''),
+                'HOST': db_host,
+                'PORT': db_port,
+                'CONN_MAX_AGE': 0 if db_port == '6543' else 60,
+                'OPTIONS': db_options,
             }
         }
+        if db_port == '6543':
+            DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
     else:
         db_pass = os.environ.get('DB_PASSWORD')
         if not db_pass and not DEBUG:
@@ -369,6 +410,14 @@ OTP_EXPIRY_MINUTES = int(os.environ.get('OTP_EXPIRY_MINUTES', '10'))
 OTP_MAX_ATTEMPTS = int(os.environ.get('OTP_MAX_ATTEMPTS', '5'))
 OTP_RESEND_COOLDOWN_SECONDS = int(os.environ.get('OTP_RESEND_COOLDOWN_SECONDS', '60'))
 AUTH_TOKEN_EXPIRY_DAYS = int(os.environ.get('AUTH_TOKEN_EXPIRY_DAYS', '7'))
+
+# =============================================================================
+# Persistent Object Storage (Supabase Storage) & HTTP Email Delivery (Resend)
+# =============================================================================
+SUPABASE_URL = os.environ.get('SUPABASE_URL', '').strip().rstrip('/')
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '').strip()
+SUPABASE_STORAGE_BUCKET = os.environ.get('SUPABASE_STORAGE_BUCKET', 'studyai-documents').strip() or 'studyai-documents'
+RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '').strip()
 
 # =============================================================================
 # Document Processing Pipeline & Heartbeat Configuration

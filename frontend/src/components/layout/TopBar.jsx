@@ -28,50 +28,56 @@ export function TopBar() {
         backdropFilter: 'blur(10px)'
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <div style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '6px',
-          padding: '4px 10px',
-          backgroundColor: 'var(--indigo-tint)',
-          borderRadius: 'var(--radius-pill)',
-          color: 'var(--indigo-text)',
-          fontSize: '0.78rem',
-          fontWeight: 600
-        }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+        <div
+          className="sa-topbar-brand-pill"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '4px 10px',
+            backgroundColor: 'var(--indigo-tint)',
+            borderRadius: 'var(--radius-pill)',
+            color: 'var(--indigo-text)',
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            whiteSpace: 'nowrap'
+          }}
+        >
           <Sparkles size={13} />
-          <span>StudyAI Intelligence </span>
+          <span>StudyAI Intelligence</span>
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <Button 
-          variant="secondary" 
-          size="sm" 
-          icon={<Layers size={15} />}
-          onClick={() => navigate('/workspace')}
-        >
-          Study Workspace
-        </Button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'nowrap' }}>
+        <div className="sa-topbar-desktop-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Layers size={15} />}
+            onClick={() => navigate('/workspace')}
+          >
+            Study Workspace
+          </Button>
 
-        <Button 
-          variant="secondary" 
-          size="sm" 
-          icon={<GraduationCap size={15} />}
-          onClick={() => navigate('/exam-config')}
-        >
-          Generate Exam
-        </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<GraduationCap size={15} />}
+            onClick={() => navigate('/exam-config')}
+          >
+            Generate Exam
+          </Button>
 
-        <Button 
-          variant="primary" 
-          size="sm" 
-          icon={<UploadCloud size={15} />}
-          onClick={() => navigate('/upload')}
-        >
-          Analyze Material
-        </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<UploadCloud size={15} />}
+            onClick={() => navigate('/upload')}
+          >
+            Analyze Material
+          </Button>
+        </div>
 
         {/* Quick Theme Toggle Button */}
         <button
@@ -161,6 +167,7 @@ export function TopBar() {
                 {(user.email || 'U').charAt(0).toUpperCase()}
               </span>
               <span
+                className="sa-topbar-user-name"
                 style={{
                   fontSize: '0.82rem',
                   fontWeight: 700,
@@ -225,9 +232,9 @@ export function TopBar() {
       </div>
 
       {/* Account Information & Complete App Settings Modal */}
-      <AccountSettingsModal 
-        isOpen={isAccountModalOpen} 
-        onClose={() => setIsAccountModalOpen(false)} 
+      <AccountSettingsModal
+        isOpen={isAccountModalOpen}
+        onClose={() => setIsAccountModalOpen(false)}
       />
     </header>
   );

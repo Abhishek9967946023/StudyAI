@@ -1,4 +1,4 @@
-import { apiRequest } from './apiClient';
+import { apiRequest, resolveApiUrl } from './apiClient';
 
 export const isUsingMocks = () => false;
 
@@ -155,13 +155,13 @@ export async function resumeNotesJob(materialId, jobId) {
 export function getNotesDocxExportUrl(materialId, jobId = null) {
   const targetId = materialId || getActiveMaterialId();
   const query = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
-  return `/api/v1/materials/${targetId}/notes/export/docx${query}`;
+  return resolveApiUrl(`/api/v1/materials/${targetId}/notes/export/docx${query}`);
 }
 
 export function getNotesPdfExportUrl(materialId, jobId = null) {
   const targetId = materialId || getActiveMaterialId();
   const query = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
-  return `/api/v1/materials/${targetId}/notes/export/pdf${query}`;
+  return resolveApiUrl(`/api/v1/materials/${targetId}/notes/export/pdf${query}`);
 }
 
 // ----------------- Subject Understanding & Teaching Engine API -----------------

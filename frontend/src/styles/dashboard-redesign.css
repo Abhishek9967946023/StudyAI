@@ -808,3 +808,65 @@
   font-weight: 700;
   color: var(--indigo);
 }
+
+/* Mobile & Tablet Responsive Overrides (Android / iOS / Small Viewports) */
+@media (max-width: 900px) {
+  .summaries-sidebar-panel {
+    position: static;
+    top: 0;
+    max-height: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .chatgpt-header-card {
+    padding: 16px;
+    gap: 12px;
+  }
+  .chatgpt-header-title {
+    font-size: 1.12rem;
+  }
+  .chatgpt-msg-wrapper {
+    gap: 10px;
+  }
+  .chatgpt-avatar-ai,
+  .chatgpt-avatar-user {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 0.78rem;
+  }
+  .chatgpt-bubble-ai {
+    padding: 16px 14px;
+    border-radius: 14px;
+    min-width: 0;
+  }
+  .chatgpt-bubble-user {
+    padding: 12px 14px;
+    border-radius: 14px;
+    min-width: 0;
+  }
+  .chatgpt-input-dock {
+    bottom: 8px;
+    padding: 10px 12px;
+  }
+  .summary-term-grid {
+    grid-template-columns: 1fr;
+  }
+  .modules-5-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .flashcard-stage,
+  .flashcard-card-3d,
+  .flashcard-face {
+    min-height: 300px;
+  }
+  .flashcard-face {
+    padding: 20px 16px;
+  }
+  .flashcard-prompt-text {
+    font-size: 1.2rem;
+    margin: 12px 0;
+  }
+}

@@ -303,17 +303,13 @@ class DocumentPipeline:
 
             file_bytes = b""
             if doc.file_path:
-                full_path = os.path.join(settings.MEDIA_ROOT, doc.file_path) if hasattr(settings, 'MEDIA_ROOT') else doc.file_path
-                if not os.path.isfile(full_path):
-                    # Check relative to base directory
-                    base_path = os.path.join(settings.BASE_DIR, doc.file_path)
-                    if os.path.isfile(base_path):
-                        full_path = base_path
-                    else:
-                        raise PipelineError("FILE_NOT_FOUND", f"Stored file not found on disk: {doc.file_path}")
-
-                with open(full_path, 'rb') as f:
-                    file_bytes = f.read()
+                from .storage_service import read_document_bytes
+                try:
+                    file_bytes = read_document_bytes(doc.file_path)
+                except FileNotFoundError as exc:
+                    raise PipelineError("FILE_NOT_FOUND", str(exc))
+                except ValueError as exc:
+                    raise PipelineError("UPLOAD_INVALID", str(exc))
 
                 # Signature validation
                 ext = doc.filename.split('.')[-1].lower() if '.' in doc.filename else doc.file_type

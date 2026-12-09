@@ -1,0 +1,53 @@
+# =============================================================================
+# StudyAI — Render Free Tier Blueprint (render.yaml)
+# =============================================================================
+# Zero-cost Django + Tesseract OCR + Poppler + Gunicorn deployment on Render:
+# - Render builds Dockerfile.backend remotely in Render's cloud (no local Docker needed).
+# - Runs 1 Gunicorn worker x 4 threads tuned for Render Free Tier (512 MB RAM).
+# - Connects permanently to Supabase Free PostgreSQL + Supabase Free Object Storage.
+# =============================================================================
+
+services:
+  - type: web
+    name: studyai-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile.backend
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_SECURE_SSL_REDIRECT
+        value: "False"
+      - key: CROSS_SITE_COOKIES
+        value: "True"
+      - key: AI_PROVIDER
+        value: "gemini"
+      - key: GEMINI_MODEL
+        value: "gemini-2.0-flash"
+      - key: DOCUMENT_PIPELINE_WORKERS
+        value: "1"
+      - key: SUPABASE_STORAGE_BUCKET
+        value: "studyai-documents"
+      # Set these securely in Render Dashboard -> Environment before live traffic:
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false

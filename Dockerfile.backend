@@ -30,9 +30,9 @@ COPY backend /app/backend
 # Create directories for persistent media uploads and staticfiles
 RUN mkdir -p /app/backend/media /app/backend/staticfiles
 
-EXPOSE 8000
+EXPOSE 10000
 
-HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
-    CMD curl -f http://127.0.0.1:8000/api/health/ || exit 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD curl -f http://127.0.0.1:${PORT:-10000}/api/health/ || exit 1
 
-CMD ["sh", "-c", "python /app/backend/manage.py migrate --noinput && python /app/backend/manage.py collectstatic --noinput && gunicorn studyai_backend.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 2 --timeout 300"]
+CMD ["sh", "-c", "python /app/backend/manage.py migrate --noinput && python /app/backend/manage.py collectstatic --noinput && gunicorn studyai_backend.wsgi:application --chdir /app/backend --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --max-requests 400 --max-requests-jitter 50 --timeout 300 --access-logfile - --error-logfile -"]

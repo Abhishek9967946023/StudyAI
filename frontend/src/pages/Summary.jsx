@@ -66,6 +66,7 @@ import {
   deleteMaterial,
   chatWithMaterial
 } from '../services/materialsService';
+import { downloadAuthenticatedFile } from '../services/apiClient';
 
 const SUMMARY_MODES = [
   {
@@ -130,6 +131,8 @@ export function Summary() {
   const [readingProgress, setReadingProgress] = useState(0);
   const [copiedMd, setCopiedMd] = useState(false);
   const [showToc, setShowToc] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -471,33 +474,58 @@ export function Summary() {
               <Printer size={15} />
             </button>
 
-            <div className="relative group">
+            <div className="relative">
               <button
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-sm font-medium transition-colors cursor-pointer"
+                type="button"
+                onClick={() => setShowExportMenu((prev) => !prev)}
+                disabled={Boolean(exportingFormat)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
                 title="Download Summary as DOCX or PDF"
               >
                 <Download size={15} />
-                <span>Export</span>
+                <span>{exportingFormat ? `Exporting ${exportingFormat.toUpperCase()}...` : 'Export'}</span>
                 <ChevronDown size={13} />
               </button>
-              <div className="hidden group-hover:block absolute right-0 mt-1 w-44 rounded-xl bg-slate-900/95 backdrop-blur-xl border border-slate-800 shadow-xl p-1.5 z-50">
-                <a
-                  href={`/api/documents/${targetId}/notes/export/docx/`}
-                  download
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors flex items-center gap-2"
-                >
-                  <FileText size={14} className="text-indigo-400" />
-                  <span>Word (.DOCX)</span>
-                </a>
-                <a
-                  href={`/api/documents/${targetId}/notes/export/pdf/`}
-                  download
-                  className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors flex items-center gap-2"
-                >
-                  <FileText size={14} className="text-cyan-400" />
-                  <span>PDF Document</span>
-                </a>
-              </div>
+              {showExportMenu && (
+                <div className="absolute right-0 mt-1 w-48 rounded-xl bg-slate-900/95 backdrop-blur-xl border border-slate-800 shadow-xl p-1.5 z-50">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowExportMenu(false);
+                      setExportingFormat('docx');
+                      try {
+                        await downloadAuthenticatedFile(`/api/documents/${targetId}/notes/export/docx/`, `${title || 'StudyAI_Notes'}.docx`);
+                      } catch (err) {
+                        console.error('DOCX export error:', err);
+                      } finally {
+                        setExportingFormat('');
+                      }
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <FileText size={14} className="text-indigo-400" />
+                    <span>Word (.DOCX)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowExportMenu(false);
+                      setExportingFormat('pdf');
+                      try {
+                        await downloadAuthenticatedFile(`/api/documents/${targetId}/notes/export/pdf/`, `${title || 'StudyAI_Notes'}.pdf`);
+                      } catch (err) {
+                        console.error('PDF export error:', err);
+                      } finally {
+                        setExportingFormat('');
+                      }
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <FileText size={14} className="text-cyan-400" />
+                    <span>PDF Document</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <button

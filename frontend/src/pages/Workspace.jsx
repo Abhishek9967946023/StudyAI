@@ -270,7 +270,7 @@ export function Workspace() {
       <div style={{ maxWidth: '1180px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
         <Skeleton height="180px" />
         <Skeleton height="70px" />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '16px' }}>
           <Skeleton height="160px" />
           <Skeleton height="160px" />
           <Skeleton height="160px" />
@@ -712,7 +712,7 @@ export function Workspace() {
         </div>
 
         {/* Dynamic Topic Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '18px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '18px' }}>
           {topics.map((topicItem, idx) => {
             const topicName = topicItem.name || topicItem.topic;
             const importance = Number.isFinite(topicItem.importance) ? topicItem.importance : null;
@@ -990,7 +990,7 @@ export function Workspace() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '12px' }}>
               <Card style={{ padding: '14px', textAlign: 'center' }}>
                 <div style={{ fontSize: '0.74rem', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>
                   Previous Performance:
@@ -1023,7 +1023,7 @@ export function Workspace() {
               <div style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: '10px' }}>
                 Priority Recalculation
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '12px' }}>
                 <div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Importance:</div>
                   <div style={{ fontSize: '1.15rem', fontWeight: 700 }}>{practiceResult.importance}%</div>

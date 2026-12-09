@@ -12,6 +12,8 @@ Enforces:
 """
 
 import logging
+import os
+import requests
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.core.exceptions import ValidationError
@@ -39,6 +41,10 @@ def is_email_backend_configured():
     backend = getattr(settings, 'EMAIL_BACKEND', '')
     if 'console' in backend or 'locmem' in backend or 'filebased' in backend:
         return True, "Configured for local development/testing."
+
+    resend_key = (getattr(settings, 'RESEND_API_KEY', '') or os.environ.get('RESEND_API_KEY', '')).strip()
+    if resend_key:
+        return True, "Configured with Resend HTTPS email delivery."
 
     host_user = getattr(settings, 'EMAIL_HOST_USER', '')
     host_pwd = getattr(settings, 'EMAIL_HOST_PASSWORD', '')
@@ -221,6 +227,36 @@ Educational Intelligence Platform
 """
 
     from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'StudyAI <no-reply@studyai.edu>')
+
+    # Optional Resend HTTPS API delivery (ideal on Render free tier when SMTP ports are restricted)
+    resend_key = (getattr(settings, 'RESEND_API_KEY', '') or os.environ.get('RESEND_API_KEY', '')).strip()
+    backend_str = getattr(settings, 'EMAIL_BACKEND', '')
+    if resend_key and 'console' not in backend_str and 'locmem' not in backend_str:
+        try:
+            resp = requests.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {resend_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "from": from_email,
+                    "to": [to_email],
+                    "subject": subject,
+                    "text": plain_text,
+                    "html": html_content,
+                },
+                timeout=15,
+            )
+            if resp.status_code in (200, 201):
+                logger.info("Sent %s verification email via Resend HTTPS to %s", purpose, to_email)
+                return True
+            raise EmailDeliveryError(f"Resend email API failed ({resp.status_code}): {resp.text[:200]}")
+        except EmailDeliveryError:
+            raise
+        except Exception as exc:
+            logger.error("Resend delivery error for %s: %s", to_email, str(exc))
+            raise EmailDeliveryError(f"Could not deliver verification email via HTTPS API: {str(exc)}")
 
     msg = EmailMultiAlternatives(
         subject=subject,

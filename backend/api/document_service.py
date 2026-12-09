@@ -1166,27 +1166,9 @@ def chunk_document_by_pages(pages_data, target_size: int = 1500, overlap: int = 
 
 
 def save_uploaded_file(file_bytes: bytes, filename: str) -> str:
-    """Saves file to media/documents storage safely with path traversal validation."""
-    media_dir = Path(settings.MEDIA_ROOT).resolve() / 'documents'
-    media_dir.mkdir(parents=True, exist_ok=True)
-
-    safe_name = sanitize_filename(filename)
-    target_path = media_dir / safe_name
-
-    # Path traversal safeguard
-    resolved_target = target_path.resolve()
-    if not (resolved_target == media_dir or media_dir in resolved_target.parents):
-        raise ValueError("Path traversal attempt detected in filename.")
-
-    # Avoid name collision
-    counter = 1
-    base_stem = target_path.stem
-    base_ext = target_path.suffix
-    while target_path.exists():
-        target_path = media_dir / f"{base_stem}_{counter}{base_ext}"
-        counter += 1
-
-    with open(target_path, 'wb') as f:
-        f.write(file_bytes)
-
-    return str(target_path.relative_to(settings.BASE_DIR))
+    """
+    Saves uploaded file safely to persistent storage (Supabase Storage when configured,
+    with local MEDIA_ROOT/documents cache) and enforces path traversal protection.
+    """
+    from .storage_service import store_document_file
+    return store_document_file(file_bytes, filename)

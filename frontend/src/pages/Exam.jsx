@@ -217,7 +217,7 @@ export function Exam() {
       </header>
 
       {/* Main Grid: Question Viewport (Left) + Navigator Grid (Right) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: '24px', alignItems: 'start' }}>
+      <div className="sa-exam-layout">
         {/* Left: Question Card */}
         <Card style={{ padding: '28px', minHeight: '480px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
           <div>

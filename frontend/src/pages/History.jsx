@@ -102,7 +102,7 @@ export function History() {
       </div>
 
       {/* 2. Metrics & Improvement Over Time Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '20px' }}>
+      <div className="sa-history-grid">
         {/* Trend Bar Chart */}
         <Card style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

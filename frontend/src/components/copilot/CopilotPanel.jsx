@@ -253,6 +253,7 @@ export function CopilotFab({ onClick, isOpen }) {
   return (
     <button
       type="button"
+      className="sa-copilot-fab"
       onClick={onClick}
       style={{
         position: 'fixed',
