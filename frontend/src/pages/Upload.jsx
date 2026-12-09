@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   UploadCloud,
@@ -88,6 +88,32 @@ export function Upload() {
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
   const hasCompletedRef = useRef(false);
+
+  const extractionWarnings = useMemo(() => {
+    const warnings = [];
+    const report = docMeta?.extraction_report || summaryData?.extraction_report;
+    if (report && typeof report === 'object') {
+      if (Array.isArray(report.warnings)) {
+        warnings.push(...report.warnings.filter(Boolean));
+      }
+      if (Array.isArray(report.unreadable_pages) && report.unreadable_pages.length > 0) {
+        warnings.push(`Unreadable or blank text on page(s): ${report.unreadable_pages.join(', ')}.`);
+      }
+      if (Array.isArray(report.low_confidence_pages) && report.low_confidence_pages.length > 0) {
+        warnings.push(`Low OCR confidence detected on page(s): ${report.low_confidence_pages.join(', ')}. Verify formulas and terminology.`);
+      }
+      if (Array.isArray(report.math_review_pages) && report.math_review_pages.length > 0) {
+        warnings.push(`Mathematical notation on scanned page(s) ${report.math_review_pages.join(', ')} should be double-checked.`);
+      }
+      if (Array.isArray(report.table_extraction?.review_pages) && report.table_extraction.review_pages.length > 0) {
+        warnings.push(`Complex tables on page(s) ${report.table_extraction.review_pages.join(', ')} may require review.`);
+      }
+      if (Array.isArray(report.visual_content?.review_pages) && report.visual_content.review_pages.length > 0) {
+        warnings.push(`Diagrams or visual figures detected on page(s) ${report.visual_content.review_pages.join(', ')}.`);
+      }
+    }
+    return [...new Set(warnings)];
+  }, [docMeta, summaryData]);
 
   // Resume or load document if ID passed in URL
   useEffect(() => {

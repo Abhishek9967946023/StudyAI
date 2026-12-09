@@ -75,7 +75,7 @@ function normalizeLatex(str) {
   }
 
   // Ensure Kleene star exponents like R* or L* inside math mode are formatted as R^* or L^* (without double exponentiating)
-  s = s.replace(/([a-zA-Z0-9\)])(?<!\^)\*/g, '$1^{*}');
+  s = s.replace(/([a-zA-Z0-9)])(?<!\^)\*/g, '$1^{*}');
 
   return s;
 }
@@ -85,7 +85,7 @@ function renderInlineContent(text) {
   if (!text) return null;
 
   // Split on display math ($$...$$, \[...\]) and inline math ($...$, \(...\))
-  const mathRegex = /(?<!\\)\$\$([^\$]+?)\$\$|\\\[([\s\S]+?)\\\]|(?<!\\)\$([^\$]+?)\$|\\\(([\s\S]+?)\\\)/;
+  const mathRegex = /(?<!\\)\$\$([^$]+?)\$\$|\\\[([\s\S]+?)\\\]|(?<!\\)\$([^$]+?)\$|\\\(([\s\S]+?)\\\)/;
   const parts = [];
   let remaining = text;
   let keyIdx = 0;
@@ -146,7 +146,7 @@ function renderFormattedSpans(text, baseKey) {
   if (!text) return null;
 
   // Replace source page citations *(Source: ...)* with subtle inline text
-  const sourceMatch = text.match(/\*\((Source:[^\)]+)\)\*/i);
+  const sourceMatch = text.match(/\*\((Source:[^)]+)\)\*/i);
   if (sourceMatch) {
     const parts = text.split(sourceMatch[0]);
     return (
@@ -195,10 +195,10 @@ function parseBoldItalics(text, key) {
   let k = 0;
 
   while (rem.length > 0) {
-    const boldMatch = rem.match(/\*\*([^\*]+?)\*\*/);
+    const boldMatch = rem.match(/\*\*([^*]+?)\*\*/);
     if (!boldMatch) {
       // Check for italics *text*
-      const italicMatch = rem.match(/(?<!\*)\*([^\*]+?)\*(?!\*)/);
+      const italicMatch = rem.match(/(?<!\*)\*([^*]+?)\*(?!\*)/);
       if (!italicMatch) {
         parts.push(rem);
         break;
@@ -347,7 +347,7 @@ function MarkdownTable({ lines }) {
           {rows.map((row, rIdx) => (
             <tr key={rIdx} className={`${rIdx % 2 === 1 ? 'bg-slate-50/60 dark:bg-slate-800/20' : 'bg-transparent'} hover:bg-slate-100/60 dark:hover:bg-slate-800/40 transition-colors`}>
               {row.map((cell, cIdx) => {
-                const isNumeric = /^\s*[\$€£]?\s*-?\d+(?:\.\d+)?%?\s*$/.test(cell);
+                const isNumeric = /^\s*[$€£]?\s*-?\d+(?:\.\d+)?%?\s*$/.test(cell);
                 const isShort = cell.trim().length <= 4;
                 const alignClass = isNumeric ? 'text-right' : (isShort ? 'text-center' : 'text-left');
                 return (
@@ -581,7 +581,7 @@ function parseMarkdownContent(content) {
     }
 
     // 6. Horizontal Rules (--- or ***)
-    if (/^(\-{3,}|\*{3,})$/.test(trimmed)) {
+    if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
       elements.push(
         <hr key={`hr-${i}`} className="my-8 border-t border-slate-800/80" />
       );
@@ -719,7 +719,7 @@ function parseMarkdownContent(content) {
       !lines[i].trim().startsWith('\\begin{') &&
       !lines[i].trim().startsWith('>') &&
       !lines[i].trim().startsWith('|') &&
-      !/^(\-{3,}|\*{3,})$/.test(lines[i].trim()) &&
+      !/^(-{3,}|\*{3,})$/.test(lines[i].trim()) &&
       !/^[-*]\s+/.test(lines[i].trim()) &&
       !/^\d+\.\s+/.test(lines[i].trim())
     ) {
@@ -743,17 +743,14 @@ function parseMarkdownContent(content) {
   return elements;
 }
 
-export const StudyMarkdown = React.memo(function StudyMarkdown({ content, onNavigateHeading }) {
-  if (!content) return null;
-
-  // Memoize markdown elements so re-renders of parent don't re-parse or re-render KaTeX
+export const StudyMarkdown = React.memo(function StudyMarkdown({ content }) {
+  // Memoize markdown elements unconditionally to obey Rules of Hooks
   const elements = useMemo(() => {
-    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const parsed = parseMarkdownContent(content);
-    const elapsed = ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0).toFixed(1);
-    console.log(`[StudyAI] StudyMarkdown parsed ${content.length} chars into ${parsed.length} elements in ${elapsed}ms.`);
-    return parsed;
+    if (!content) return null;
+    return parseMarkdownContent(content);
   }, [content]);
+
+  if (!content) return null;
 
   return <div className="study-markdown-content space-y-1">{elements}</div>;
 });

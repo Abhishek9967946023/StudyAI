@@ -1,9 +1,9 @@
 @echo off
-title StudyAI — AI Study Analyzer & Personalized Exam Generator
+title StudyAI - AI Study Analyzer and Personalized Exam Generator
 color 0b
 
 echo =========================================================================
-echo   StudyAI — Starting Django Backend & React Frontend
+echo   StudyAI - Starting Django Backend and React Frontend
 echo =========================================================================
 echo   Starting StudyAI... Your default web browser will open automatically!
 echo.
@@ -17,8 +17,13 @@ cd /d "%~dp0"
 where node >nul 2>&1
 if %errorlevel% equ 0 (
     echo [OK] Launching StudyAI Unified Service via Node...
-    node start_all.js
-    goto :done
+    node start_all.js %*
+    if errorlevel 1 (
+        echo.
+        echo [ERROR] StudyAI stopped with an error. If this is your first run, execute setup_studyai.bat first.
+        pause
+    )
+    goto :eof
 )
 
 :: 2. Fallback direct execution
@@ -34,11 +39,11 @@ cd /d "%~dp0backend"
 "%PY_CMD%" manage.py migrate --noinput >nul 2>&1
 
 echo [2/3] Launching Django Backend on port 8000 ...
-start "StudyAI Backend (Django)" /min cmd /c "cd /d "%~dp0backend" && "%PY_CMD%" manage.py runserver 127.0.0.1:8000"
+start "StudyAI Backend (Django)" /min cmd /c "cd /d ""%~dp0backend"" && ""%PY_CMD%"" manage.py runserver 127.0.0.1:8000"
 
 echo [3/3] Launching React Frontend on port 5173 ...
 cd /d "%~dp0frontend"
-start "StudyAI Frontend (React)" /min cmd /c "cd /d "%~dp0frontend" && npx vite --host 127.0.0.1 --port 5173"
+start "StudyAI Frontend (React)" /min cmd /c "cd /d ""%~dp0frontend"" && npx vite --host 127.0.0.1 --port 5173"
 
 echo.
 echo =========================================================================
@@ -51,5 +56,4 @@ echo.
 timeout /t 3 >nul
 start http://127.0.0.1:5173/
 
-:done
 pause

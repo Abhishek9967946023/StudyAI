@@ -62,11 +62,11 @@ def _provider_is_configured(provider: str) -> bool:
     return False
 
 
-def check_ai_provider_status() -> Dict[str, Any]:
+def check_ai_provider_status(ollama_status: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Report provider configuration without claiming that a remote API is reachable."""
     provider = _normalize_provider(getattr(settings, "AI_PROVIDER", "ollama"))
     if provider == "ollama":
-        status = check_ollama_status()
+        status = ollama_status if isinstance(ollama_status, dict) else check_ollama_status()
         return {
             **status,
             "provider": provider,

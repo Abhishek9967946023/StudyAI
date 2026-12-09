@@ -32,18 +32,20 @@ def get_configured_model():
     return getattr(settings, 'OLLAMA_MODEL', 'llama3:latest')
 
 
-def check_ollama_status():
+def check_ollama_status(timeout: float = 0.8):
     """
     Pings Ollama's /api/tags endpoint to check if daemon is active,
     retrieves list of locally installed models, and checks if the configured
     model is installed.
     """
-    url = f"{get_ollama_base_url()}/api/tags"
+    base_url = get_ollama_base_url()
+    probe_base = base_url.replace("://localhost:", "://127.0.0.1:") if "://localhost:" in base_url else base_url
+    url = f"{probe_base}/api/tags"
     req = urllib.request.Request(url, headers={"User-Agent": "StudyAI-Backend"})
     configured_model = get_configured_model()
 
     try:
-        with urllib.request.urlopen(req, timeout=3) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             if response.status == 200:
                 data = json.loads(response.read().decode('utf-8'))
                 models_list = [m.get('name') for m in data.get('models', [])]

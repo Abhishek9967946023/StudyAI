@@ -2,13 +2,20 @@
  * =============================================================================
  * StudyAI — Unified Multi-Process Application Runner (start_all.js)
  * =============================================================================
- * Starts the Django backend and Vite React frontend concurrently with
- * environment-configurable hosts and ports, automatic virtual environment
- * resolution, migration checking, health probing, and unified graceful shutdown.
+ * Starts the Django backend and Vite React frontend concurrently with:
+ * - Automatic .env creation & persistent local DJANGO_SECRET_KEY provisioning
+ * - Automatic virtual environment resolution (.venv / backend/venv)
+ * - Automatic port conflict detection (reuses healthy StudyAI backend or
+ *   selects free ports cleanly for both backend and Vite frontend)
+ * - Database migration check before serving
+ * - Health probing for both backend and frontend before launching browser
+ * - Unified graceful shutdown on Ctrl+C / SIGTERM
  * =============================================================================
  */
 
 import { spawn, spawnSync, execSync } from 'child_process';
+import crypto from 'crypto';
+import net from 'net';
 import path from 'path';
 import fs from 'fs';
 import http from 'http';
@@ -21,31 +28,104 @@ const isBackendOnly = process.argv.includes('--backend-only');
 const isFrontendOnly = process.argv.includes('--frontend-only');
 const noBrowser = process.argv.includes('--no-browser');
 
-// Configurable network host and ports
-const BACKEND_PORT = process.env.BACKEND_PORT || process.env.PORT || '8000';
+const INITIAL_BACKEND_PORT = parseInt(process.env.BACKEND_PORT || process.env.PORT || '8000', 10);
 const BACKEND_HOST = process.env.BACKEND_HOST || '127.0.0.1';
-const FRONTEND_PORT = process.env.FRONTEND_PORT || process.env.VITE_PORT || '5173';
+const INITIAL_FRONTEND_PORT = parseInt(process.env.FRONTEND_PORT || process.env.VITE_PORT || '5173', 10);
 const FRONTEND_HOST = process.env.FRONTEND_HOST || process.env.VITE_HOST || '127.0.0.1';
 
-// Automatically open default browser (Windows/Mac/Linux)
 function openBrowser(url) {
   if (noBrowser) return;
   try {
-    const isWindows = process.platform === 'win32';
-    const isMac = process.platform === 'darwin';
-    if (isWindows) {
+    if (process.platform === 'win32') {
       execSync(`start "" "${url}"`, { stdio: 'ignore' });
-    } else if (isMac) {
+    } else if (process.platform === 'darwin') {
       execSync(`open "${url}"`, { stdio: 'ignore' });
     } else {
       execSync(`xdg-open "${url}"`, { stdio: 'ignore' });
     }
   } catch {
-    // Ignore error if browser launch command is unavailable
+    // Non-fatal if OS browser opener is unavailable
   }
 }
 
-// 1. Resolve Python executable
+function ensureEnvSecretKey() {
+  const envPath = path.join(__dirname, '.env');
+  const examplePath = path.join(__dirname, '.env.example');
+
+  if (!fs.existsSync(envPath) && fs.existsSync(examplePath)) {
+    try {
+      fs.copyFileSync(examplePath, envPath);
+    } catch {
+      return;
+    }
+  }
+
+  if (fs.existsSync(envPath)) {
+    try {
+      let content = fs.readFileSync(envPath, 'utf-8');
+      const hasValidKey = /^DJANGO_SECRET_KEY=.{32,}/m.test(content) && !content.includes('studyai-change-this');
+      if (!hasValidKey) {
+        const lines = content.split(/\r?\n/).filter((line) => !line.startsWith('DJANGO_SECRET_KEY='));
+        const newSecret = crypto.randomBytes(48).toString('base64url');
+        lines.push(`DJANGO_SECRET_KEY=${newSecret}`);
+        fs.writeFileSync(envPath, lines.join('\n').trim() + '\n', 'utf-8');
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+}
+
+function isPortAvailable(port, host = '127.0.0.1') {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.unref();
+    server.on('error', () => resolve(false));
+    server.listen({ port, host: host === '0.0.0.0' ? '127.0.0.1' : host }, () => {
+      server.close(() => resolve(true));
+    });
+  });
+}
+
+async function findAvailablePort(startPort, host = '127.0.0.1', maxOffset = 20) {
+  for (let offset = 0; offset <= maxOffset; offset++) {
+    const candidate = startPort + offset;
+    if (await isPortAvailable(candidate, host)) {
+      return candidate;
+    }
+  }
+  return startPort;
+}
+
+function pingHttp(url, timeoutMs = 3000) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+      let body = '';
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => {
+        resolve({ ok: res.statusCode === 200, statusCode: res.statusCode, body });
+      });
+    });
+    req.on('error', () => resolve({ ok: false, statusCode: 0, body: '' }));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ ok: false, statusCode: 0, body: '' });
+    });
+  });
+}
+
+async function pingBackend(host, port, timeoutMs = 3000) {
+  const probeHost = host === '0.0.0.0' ? '127.0.0.1' : host;
+  const res = await pingHttp(`http://${probeHost}:${port}/api/health/`, timeoutMs);
+  if (!res.ok) return false;
+  try {
+    const parsed = JSON.parse(res.body);
+    return Boolean(parsed && (parsed.system?.includes('StudyAI') || parsed.backend === 'healthy'));
+  } catch {
+    return false;
+  }
+}
+
 function getPythonExecutable() {
   const candidates = [
     path.join(__dirname, '.venv', 'Scripts', 'python.exe'),
@@ -67,50 +147,29 @@ function getPythonExecutable() {
           return { path: candidate, ok: true };
         }
       } catch {
-        // Not a working django python
+        // Not a working Django python
       }
     }
   }
 
-  // Fallback to first existing candidate or default
   for (const c of candidates) {
     if (fs.existsSync(c)) return { path: c, ok: false };
   }
   return { path: 'python', ok: false };
 }
 
+ensureEnvSecretKey();
 const pyResolved = getPythonExecutable();
 const pythonExe = pyResolved.path;
 const backendDir = path.join(__dirname, 'backend');
 const frontendDir = fs.existsSync(path.join(__dirname, 'frontend')) ? path.join(__dirname, 'frontend') : __dirname;
 
-console.log('================================================================');
-console.log('  StudyAI — AI Study Analyzer & Personalized Exam Generator');
-console.log('================================================================');
-console.log(`[Runtime] Python executable: ${pythonExe}`);
-console.log(`[Runtime] Backend root:       ${backendDir} (Host: ${BACKEND_HOST}:${BACKEND_PORT})`);
-console.log(`[Runtime] Frontend root:      ${frontendDir} (Host: ${FRONTEND_HOST}:${FRONTEND_PORT})`);
-
-// 2. Health check helper
-function pingBackend(timeoutMs = 2000) {
-  return new Promise((resolve) => {
-    const probeHost = BACKEND_HOST === '0.0.0.0' ? '127.0.0.1' : BACKEND_HOST;
-    const req = http.get(`http://${probeHost}:${BACKEND_PORT}/api/health/`, { timeout: timeoutMs }, (res) => {
-      resolve(res.statusCode === 200);
-    });
-    req.on('error', () => resolve(false));
-    req.on('timeout', () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
-}
-
-// Track active child processes
 const children = [];
 
 function cleanup() {
-  console.log('\n[StudyAI] Shutting down all processes cleanly...');
+  if (children.length > 0) {
+    console.log('\n[StudyAI] Shutting down processes cleanly...');
+  }
   for (const child of children) {
     try {
       if (process.platform === 'win32') {
@@ -119,7 +178,7 @@ function cleanup() {
         child.kill('SIGINT');
       }
     } catch {
-      // Process might already be stopped
+      // Process might already have stopped
     }
   }
   process.exit(0);
@@ -127,93 +186,130 @@ function cleanup() {
 
 process.on('SIGINT', cleanup);
 process.on('SIGTERM', cleanup);
-process.on('exit', () => {});
 
 async function main() {
+  let activeBackendPort = INITIAL_BACKEND_PORT;
+  const probeBackendHost = BACKEND_HOST === '0.0.0.0' ? '127.0.0.1' : BACKEND_HOST;
+  const displayBackendHost = BACKEND_HOST === '0.0.0.0' ? 'localhost' : BACKEND_HOST;
+
+  console.log('================================================================');
+  console.log('  StudyAI — AI Study Analyzer & Personalized Exam Generator');
+  console.log('================================================================');
+  console.log(`[Runtime] Python executable: ${pythonExe}`);
+  console.log(`[Runtime] Backend root:      ${backendDir}`);
+  console.log(`[Runtime] Frontend root:     ${frontendDir}`);
+
   if (!isFrontendOnly) {
     if (!pyResolved.ok) {
-      console.warn('\x1b[33m[Notice] Django was not detected with the resolved python executable.\x1b[0m');
-      console.warn('If startup fails, run setup first: setup_studyai.bat or ./setup_studyai.sh\n');
+      console.error('\x1b[31m[ERROR] Django is not installed in the resolved Python environment.\x1b[0m');
+      console.error('Please run setup_studyai.bat (Windows) or ./setup_studyai.sh (Linux/macOS) first.\n');
+      process.exit(1);
     }
 
-    // 3. Migrate DB if needed
-    console.log('[1/2] Checking database migrations...');
-    try {
-      execSync(`"${pythonExe}" manage.py migrate --noinput`, {
-        cwd: backendDir,
-        stdio: 'inherit'
-      });
-      console.log('[1/2] Database ready (SQLite / Postgres).');
-    } catch (err) {
-      console.warn('[WARNING] Migration warning; continuing with existing SQLite database.');
-    }
+    // Check if backend port is free or already running a healthy StudyAI backend
+    const backendPortFree = await isPortAvailable(INITIAL_BACKEND_PORT, BACKEND_HOST);
+    let reusingExistingBackend = false;
 
-    // 4. Start Django Backend
-    const backendBind = `${BACKEND_HOST}:${BACKEND_PORT}`;
-    console.log(`[2/2] Launching Django backend on http://${backendBind} ...`);
-    const backendProc = spawn(pythonExe, ['manage.py', 'runserver', backendBind], {
-      cwd: backendDir,
-      stdio: ['pipe', 'inherit', 'inherit']
-    });
-    children.push(backendProc);
-
-    backendProc.on('error', (err) => {
-      console.error('[Backend Error] Failed to start Django:', err.message);
-    });
-
-    backendProc.on('exit', (code) => {
-      if (code !== 0 && code !== null) {
-        console.error(`[Backend] Django server exited with code ${code}`);
+    if (!backendPortFree) {
+      const existingHealthy = await pingBackend(BACKEND_HOST, INITIAL_BACKEND_PORT, 3000);
+      if (existingHealthy) {
+        reusingExistingBackend = true;
+        console.log(`[OK] Reusing active StudyAI backend already running on http://${displayBackendHost}:${activeBackendPort}/`);
+      } else {
+        activeBackendPort = await findAvailablePort(INITIAL_BACKEND_PORT + 1, BACKEND_HOST);
+        console.log(`[Notice] Port ${INITIAL_BACKEND_PORT} is busy; binding StudyAI backend cleanly to port ${activeBackendPort}.`);
       }
-    });
-
-    // Wait for Django to be responsive
-    let healthy = false;
-    for (let i = 0; i < 20; i++) {
-      await new Promise((r) => setTimeout(r, 600));
-      healthy = await pingBackend(1000);
-      if (healthy) break;
     }
 
-    const displayBackend = BACKEND_HOST === '0.0.0.0' ? 'localhost' : BACKEND_HOST;
-    if (healthy) {
-      console.log('================================================================');
-      console.log(`  \x1b[32m✔ Django Backend is ONLINE\x1b[0m at http://${displayBackend}:${BACKEND_PORT}/`);
-      console.log(`  \x1b[32m✔ API Health Check:\x1b[0m http://${displayBackend}:${BACKEND_PORT}/api/health/`);
-      console.log('================================================================');
-    } else {
-      console.warn(`[Notice] Backend process started; waiting for requests at http://${displayBackend}:${BACKEND_PORT}/`);
+    if (!reusingExistingBackend) {
+      console.log('[1/2] Checking database migrations...');
+      try {
+        execSync(`"${pythonExe}" manage.py migrate --noinput`, {
+          cwd: backendDir,
+          stdio: 'inherit'
+        });
+        console.log('[1/2] Database ready.');
+      } catch {
+        console.warn('[WARNING] Migration returned a notice; continuing startup...');
+      }
+
+      const backendBind = `${BACKEND_HOST}:${activeBackendPort}`;
+      console.log(`[2/2] Launching Django backend on http://${backendBind} ...`);
+      const backendProc = spawn(pythonExe, ['manage.py', 'runserver', backendBind], {
+        cwd: backendDir,
+        stdio: ['pipe', 'inherit', 'inherit']
+      });
+      children.push(backendProc);
+
+      let backendExitedEarly = false;
+      backendProc.on('error', (err) => {
+        backendExitedEarly = true;
+        console.error('[Backend Error] Failed to start Django:', err.message);
+      });
+      backendProc.on('exit', (code) => {
+        if (code !== 0 && code !== null) {
+          backendExitedEarly = true;
+          console.error(`[Backend] Django server exited with code ${code}`);
+        }
+      });
+
+      let healthy = false;
+      for (let i = 0; i < 20 && !backendExitedEarly; i++) {
+        await new Promise((r) => setTimeout(r, 600));
+        healthy = await pingBackend(BACKEND_HOST, activeBackendPort, 3000);
+        if (healthy) break;
+      }
+
+      if (healthy) {
+        console.log('================================================================');
+        console.log(`  \x1b[32m✔ Django Backend is ONLINE\x1b[0m at http://${displayBackendHost}:${activeBackendPort}/`);
+        console.log(`  \x1b[32m✔ API Health Check:\x1b[0m http://${displayBackendHost}:${activeBackendPort}/api/health/`);
+        console.log('================================================================');
+      } else if (!backendExitedEarly) {
+        console.warn(`[Notice] Backend started; continuing startup at http://${displayBackendHost}:${activeBackendPort}/`);
+      }
     }
   }
 
   if (!isBackendOnly) {
-    // 5. Start Vite Frontend
     const viteBin = path.join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js');
-    let viteProc;
+    if (!fs.existsSync(viteBin)) {
+      console.log('[Notice] Frontend dependencies missing; running npm install automatically...');
+      const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+      const installRes = spawnSync(npmCmd, ['install', '--no-audit', '--no-fund'], {
+        cwd: frontendDir,
+        stdio: 'inherit',
+        shell: process.platform === 'win32'
+      });
+      if (installRes.status !== 0) {
+        console.error('[Frontend Error] Could not install frontend dependencies.');
+        cleanup();
+        return;
+      }
+    }
 
+    const activeFrontendPort = await findAvailablePort(INITIAL_FRONTEND_PORT, FRONTEND_HOST);
+    if (activeFrontendPort !== INITIAL_FRONTEND_PORT) {
+      console.log(`[Notice] Port ${INITIAL_FRONTEND_PORT} is busy; launching React frontend on port ${activeFrontendPort}.`);
+    }
+
+    const backendTargetUrl = `http://${probeBackendHost}:${activeBackendPort}`;
     const frontendEnv = {
       ...process.env,
-      VITE_PORT: FRONTEND_PORT,
-      VITE_HOST: FRONTEND_HOST
+      VITE_PORT: String(activeFrontendPort),
+      VITE_HOST: FRONTEND_HOST,
+      VITE_API_BASE_URL: backendTargetUrl
     };
 
-    if (fs.existsSync(viteBin)) {
-      viteProc = spawn(process.execPath, [viteBin, '--host', FRONTEND_HOST, '--port', FRONTEND_PORT], {
+    const viteProc = spawn(
+      process.execPath,
+      [viteBin, '--host', FRONTEND_HOST, '--port', String(activeFrontendPort), '--strictPort'],
+      {
         cwd: frontendDir,
         env: frontendEnv,
         stdio: 'inherit'
-      });
-    } else {
-      const isWindows = process.platform === 'win32';
-      const npmCmd = isWindows ? 'npx.cmd' : 'npx';
-      viteProc = spawn(npmCmd, ['vite', '--host', FRONTEND_HOST, '--port', FRONTEND_PORT], {
-        cwd: frontendDir,
-        env: frontendEnv,
-        stdio: 'inherit',
-        shell: isWindows
-      });
-    }
-
+      }
+    );
     children.push(viteProc);
 
     viteProc.on('error', (err) => {
@@ -226,17 +322,26 @@ async function main() {
       }
     });
 
-    const displayFrontend = FRONTEND_HOST === '0.0.0.0' ? 'localhost' : FRONTEND_HOST;
-    const browserUrl = `http://${displayFrontend}:${FRONTEND_PORT}/`;
+    const probeFrontendHost = FRONTEND_HOST === '0.0.0.0' ? '127.0.0.1' : FRONTEND_HOST;
+    const displayFrontendHost = FRONTEND_HOST === '0.0.0.0' ? 'localhost' : FRONTEND_HOST;
+    const browserUrl = `http://${displayFrontendHost}:${activeFrontendPort}/`;
 
-    setTimeout(() => {
-      console.log('\n================================================================');
-      console.log('  \x1b[32m🚀 StudyAI IS LIVE!\x1b[0m');
-      console.log(`  \x1b[36m👉 Opening browser at: ${browserUrl}\x1b[0m`);
-      console.log(`  \x1b[90mBackend running at:   http://${BACKEND_HOST === '0.0.0.0' ? 'localhost' : BACKEND_HOST}:${BACKEND_PORT}/\x1b[0m`);
-      console.log('================================================================\n');
-      openBrowser(browserUrl);
-    }, 1500);
+    let frontendReady = false;
+    for (let i = 0; i < 25; i++) {
+      await new Promise((r) => setTimeout(r, 400));
+      const res = await pingHttp(`http://${probeFrontendHost}:${activeFrontendPort}/`, 1000);
+      if (res.ok) {
+        frontendReady = true;
+        break;
+      }
+    }
+
+    console.log('\n================================================================');
+    console.log(frontendReady ? '  \x1b[32m🚀 StudyAI IS LIVE!\x1b[0m' : '  \x1b[33m⚠ StudyAI Frontend is starting...\x1b[0m');
+    console.log(`  \x1b[36m👉 Web App URL:       ${browserUrl}\x1b[0m`);
+    console.log(`  \x1b[90mBackend Proxy Target: ${backendTargetUrl}\x1b[0m`);
+    console.log('================================================================\n');
+    openBrowser(browserUrl);
   }
 }
 

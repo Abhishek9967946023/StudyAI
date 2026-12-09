@@ -239,7 +239,7 @@ def health_check(request):
         storage_healthy = False
 
     ollama_info = check_ollama_status()
-    ai_provider_info = check_ai_provider_status()
+    ai_provider_info = check_ai_provider_status(ollama_status=ollama_info)
     is_healthy = db_healthy and storage_healthy
 
     return JsonResponse({

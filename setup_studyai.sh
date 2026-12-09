@@ -80,7 +80,7 @@ echo "  [OK] Frontend dependencies installed."
 
 # 6. Configure Environment File (.env)
 echo ""
-echo "[6/7] Checking environment configuration (.env)...
+echo "[6/7] Checking environment configuration (.env)..."
 if [ ! -f "$DIR/.env" ]; then
     if [ -f "$DIR/.env.example" ]; then
         echo "  Creating .env from .env.example ..."
@@ -90,6 +90,8 @@ if [ ! -f "$DIR/.env" ]; then
 else
     echo "  [OK] Existing .env file preserved."
 fi
+
+"$VENV_PY" -c "import secrets, pathlib; p = pathlib.Path('.env'); txt = p.read_text(encoding='utf-8') if p.exists() else ''; need_key = ('DJANGO_SECRET_KEY=' not in txt) or ('studyai-change-this' in txt); lines = [l for l in txt.splitlines() if not l.startswith('DJANGO_SECRET_KEY=')] if need_key else []; key = secrets.token_urlsafe(48); p.write_text(('\n'.join(lines).rstrip() + f'\nDJANGO_SECRET_KEY={key}\n'), encoding='utf-8') if need_key else None; print('  [OK] Persistent DJANGO_SECRET_KEY verified in .env' if not need_key else '  [OK] Generated persistent local DJANGO_SECRET_KEY in .env')"
 
 # 7. Apply Database Migrations & Diagnostics
 echo ""

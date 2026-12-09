@@ -35,15 +35,15 @@ export class ApiError extends Error {
 }
 
 export async function checkBackendHealth() {
-  const candidates = [
-    '/api/health/',
-    `${BASE_URL}/api/health/`
-  ];
+  const isBrowserLocal = typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:';
+  const candidates = isBrowserLocal
+    ? ['/api/health/', `${BASE_URL}/api/health/`]
+    : [`${BASE_URL}/api/health/`, '/api/health/'];
   const uniqueCandidates = [...new Set(candidates)];
   for (const testUrl of uniqueCandidates) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
       const res = await fetch(testUrl, { signal: controller.signal, credentials: 'include' });
       clearTimeout(timeoutId);
       if (res.ok) {
@@ -63,10 +63,11 @@ export async function checkBackendHealth() {
 export async function apiRequest(endpoint, options = {}) {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   
-  // Try candidate URLs: In development prefer the local proxy to eliminate CORS mismatches; fallback to direct BASE_URL
-  const candidateUrls = import.meta.env.VITE_API_BASE_URL
-    ? [`${BASE_URL}${cleanEndpoint}`, cleanEndpoint]
-    : [cleanEndpoint, `${BASE_URL}${cleanEndpoint}`];
+  // Prefer the same-origin Vite proxy (/api/...) when served over HTTP/HTTPS to avoid CORS/cookie mismatches; fallback to BASE_URL
+  const isHttpContext = typeof window !== 'undefined' && window.location && window.location.protocol !== 'file:';
+  const candidateUrls = isHttpContext
+    ? [cleanEndpoint, `${BASE_URL}${cleanEndpoint}`]
+    : [`${BASE_URL}${cleanEndpoint}`, cleanEndpoint];
 
   // Remove duplicates
   const uniqueUrls = [...new Set(candidateUrls)];
