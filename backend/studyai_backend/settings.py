@@ -412,11 +412,13 @@ OTP_RESEND_COOLDOWN_SECONDS = int(os.environ.get('OTP_RESEND_COOLDOWN_SECONDS', 
 AUTH_TOKEN_EXPIRY_DAYS = int(os.environ.get('AUTH_TOKEN_EXPIRY_DAYS', '7'))
 
 # =============================================================================
-# Persistent Object Storage (Supabase Storage) & HTTP Email Delivery (Resend)
+# Persistent Object Storage (Supabase Storage) & HTTP Email Delivery (Brevo/Resend)
 # =============================================================================
 SUPABASE_URL = os.environ.get('SUPABASE_URL', '').strip().rstrip('/')
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '').strip()
 SUPABASE_STORAGE_BUCKET = os.environ.get('SUPABASE_STORAGE_BUCKET', 'studyai-documents').strip() or 'studyai-documents'
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
+BREVO_SENDER_EMAIL = os.environ.get('BREVO_SENDER_EMAIL', '').strip()
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '').strip()
 
 # =============================================================================

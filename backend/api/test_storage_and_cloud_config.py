@@ -82,3 +82,53 @@ class PersistentStorageTests(TestCase):
         self.assertEqual(health["mode"], "supabase_object_storage")
         self.assertTrue(health["persistent"])
         self.assertEqual(health["status"], "healthy")
+
+
+class EmailDeliveryAndCookieConfigTests(TestCase):
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+        BREVO_API_KEY="xkeysib-test-brevo-key",
+        BREVO_SENDER_EMAIL="sender@studyai.test",
+        DEFAULT_FROM_EMAIL="StudyAI <sender@studyai.test>",
+    )
+    @patch("api.email_service.requests.post")
+    def test_brevo_https_otp_delivery(self, mock_post):
+        from .email_service import send_verification_otp_email, is_email_backend_configured
+
+        configured, _ = is_email_backend_configured()
+        self.assertTrue(configured)
+        mock_post.return_value = MagicMock(status_code=201, text='{"messageId":"123"}')
+
+        ok = send_verification_otp_email("student@example.com", "123456", purpose="REGISTRATION")
+        self.assertTrue(ok)
+        self.assertEqual(mock_post.call_args[0][0], "https://api.brevo.com/v3/smtp/email")
+        payload = mock_post.call_args[1]["json"]
+        self.assertEqual(payload["sender"]["email"], "sender@studyai.test")
+        self.assertEqual(payload["to"], [{"email": "student@example.com"}])
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+        BREVO_API_KEY="",
+        RESEND_API_KEY="re_test_resend_key",
+        DEFAULT_FROM_EMAIL="StudyAI <onboarding@resend.dev>",
+    )
+    @patch("api.email_service.requests.post")
+    def test_resend_fallback_still_works_when_brevo_unset(self, mock_post):
+        from .email_service import send_verification_otp_email
+
+        mock_post.return_value = MagicMock(status_code=200, text='{"id":"abc"}')
+        ok = send_verification_otp_email("student@example.com", "654321", purpose="PASSWORD_RESET")
+        self.assertTrue(ok)
+        self.assertEqual(mock_post.call_args[0][0], "https://api.resend.com/emails")
+
+    @override_settings(DEBUG=False, SESSION_COOKIE_SAMESITE="None")
+    def test_auth_cookie_respects_cross_site_samesite_setting(self):
+        from django.http import HttpResponse
+        from .auth_views import _set_auth_cookie
+
+        resp = HttpResponse()
+        _set_auth_cookie(resp, "sample-raw-token-value")
+        cookie = resp.cookies["studyai_auth_token"]
+        self.assertEqual(cookie["samesite"], "None")
+        self.assertTrue(cookie["secure"])
+        self.assertTrue(cookie["httponly"])

@@ -46,6 +46,20 @@ from .email_service import (
 logger = logging.getLogger(__name__)
 
 
+def _set_auth_cookie(response, raw_token):
+    """Sets the HTTP-only auth cookie respecting production SameSite/Secure settings."""
+    expiry_days = getattr(settings, 'AUTH_TOKEN_EXPIRY_DAYS', 7)
+    samesite = getattr(settings, 'SESSION_COOKIE_SAMESITE', 'Lax')
+    response.set_cookie(
+        key='studyai_auth_token',
+        value=raw_token,
+        max_age=expiry_days * 86400,
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite=samesite,
+    )
+
+
 def parse_json_payload(request):
     """Safely extracts JSON payload from request body."""
     try:
@@ -292,15 +306,7 @@ def complete_registration_view(request):
             }
         }, status=201)
 
-        expiry_days = getattr(settings, 'AUTH_TOKEN_EXPIRY_DAYS', 7)
-        response.set_cookie(
-            key='studyai_auth_token',
-            value=raw_token,
-            max_age=expiry_days * 86400,
-            httponly=True,
-            secure=not settings.DEBUG,
-            samesite='Lax'
-        )
+        _set_auth_cookie(response, raw_token)
         return response
 
     except AuthSecurityError as sec_err:
@@ -371,15 +377,7 @@ def login_view(request):
             }
         })
 
-        expiry_days = getattr(settings, 'AUTH_TOKEN_EXPIRY_DAYS', 7)
-        response.set_cookie(
-            key='studyai_auth_token',
-            value=raw_token,
-            max_age=expiry_days * 86400,
-            httponly=True,
-            secure=not settings.DEBUG,
-            samesite='Lax'
-        )
+        _set_auth_cookie(response, raw_token)
         return response
 
     except AuthSecurityError as sec_err:
@@ -414,7 +412,10 @@ def logout_view(request):
         "success": True,
         "message": "Logged out successfully."
     })
-    response.delete_cookie('studyai_auth_token')
+    response.delete_cookie(
+        'studyai_auth_token',
+        samesite=getattr(settings, 'SESSION_COOKIE_SAMESITE', 'Lax'),
+    )
     return response
 
 
@@ -609,15 +610,7 @@ def confirm_password_reset_view(request):
             }
         })
 
-        expiry_days = getattr(settings, 'AUTH_TOKEN_EXPIRY_DAYS', 7)
-        response.set_cookie(
-            key='studyai_auth_token',
-            value=raw_token,
-            max_age=expiry_days * 86400,
-            httponly=True,
-            secure=not settings.DEBUG,
-            samesite='Lax'
-        )
+        _set_auth_cookie(response, raw_token)
         return response
 
     except AuthSecurityError as sec_err:

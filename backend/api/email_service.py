@@ -13,6 +13,7 @@ Enforces:
 
 import logging
 import os
+from email.utils import parseaddr
 import requests
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
@@ -41,6 +42,10 @@ def is_email_backend_configured():
     backend = getattr(settings, 'EMAIL_BACKEND', '')
     if 'console' in backend or 'locmem' in backend or 'filebased' in backend:
         return True, "Configured for local development/testing."
+
+    brevo_key = (getattr(settings, 'BREVO_API_KEY', '') or os.environ.get('BREVO_API_KEY', '')).strip()
+    if brevo_key:
+        return True, "Configured with Brevo HTTPS email delivery."
 
     resend_key = (getattr(settings, 'RESEND_API_KEY', '') or os.environ.get('RESEND_API_KEY', '')).strip()
     if resend_key:
@@ -227,11 +232,57 @@ Educational Intelligence Platform
 """
 
     from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'StudyAI <no-reply@studyai.edu>')
-
-    # Optional Resend HTTPS API delivery (ideal on Render free tier when SMTP ports are restricted)
-    resend_key = (getattr(settings, 'RESEND_API_KEY', '') or os.environ.get('RESEND_API_KEY', '')).strip()
     backend_str = getattr(settings, 'EMAIL_BACKEND', '')
-    if resend_key and 'console' not in backend_str and 'locmem' not in backend_str:
+    is_local_backend = 'console' in backend_str or 'locmem' in backend_str or 'filebased' in backend_str
+
+    # Primary HTTPS API option for Render Free Tier: Brevo (no custom domain needed)
+    brevo_key = (getattr(settings, 'BREVO_API_KEY', '') or os.environ.get('BREVO_API_KEY', '')).strip()
+    if brevo_key and not is_local_backend:
+        sender_name, sender_addr = parseaddr(from_email)
+        brevo_sender_override = (
+            getattr(settings, 'BREVO_SENDER_EMAIL', '') or os.environ.get('BREVO_SENDER_EMAIL', '')
+        ).strip()
+        if brevo_sender_override:
+            override_name, override_addr = parseaddr(brevo_sender_override)
+            sender_addr = override_addr or brevo_sender_override
+            sender_name = override_name or sender_name
+        if not sender_addr or sender_addr.endswith('@studyai.edu'):
+            raise EmailConfigurationError(
+                "DEFAULT_FROM_EMAIL or BREVO_SENDER_EMAIL must be set to your verified sender email in Brevo."
+            )
+        try:
+            resp = requests.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={
+                    "api-key": brevo_key,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                json={
+                    "sender": {
+                        "name": sender_name or "StudyAI",
+                        "email": sender_addr,
+                    },
+                    "to": [{"email": to_email}],
+                    "subject": subject,
+                    "textContent": plain_text,
+                    "htmlContent": html_content,
+                },
+                timeout=15,
+            )
+            if resp.status_code in (200, 201, 202):
+                logger.info("Sent %s verification email via Brevo HTTPS to %s", purpose, to_email)
+                return True
+            raise EmailDeliveryError(f"Brevo email API failed ({resp.status_code}): {resp.text[:200]}")
+        except (EmailConfigurationError, EmailDeliveryError):
+            raise
+        except Exception as exc:
+            logger.error("Brevo delivery error for %s: %s", to_email, str(exc))
+            raise EmailDeliveryError(f"Could not deliver verification email via Brevo HTTPS API: {str(exc)}")
+
+    # Alternative HTTPS API option: Resend (ideal when using a verified custom domain)
+    resend_key = (getattr(settings, 'RESEND_API_KEY', '') or os.environ.get('RESEND_API_KEY', '')).strip()
+    if resend_key and not is_local_backend:
         try:
             resp = requests.post(
                 "https://api.resend.com/emails",
