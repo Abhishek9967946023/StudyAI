@@ -164,3 +164,29 @@ class SingleHostSpaRoutingTests(TestCase):
                 resp = self.client.get("/")
                 self.assertEqual(resp.status_code, 200)
                 self.assertEqual(resp.json()["status"], "online")
+
+
+class DatabaseUrlParsingTests(TestCase):
+    def test_parses_unencoded_hash_at_and_slash_in_supabase_password(self):
+        from studyai_backend.settings import _parse_postgres_database_url
+
+        cfg = _parse_postgres_database_url(
+            '"postgresql://postgres.projref:Pass@8867#Extra/Part@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require"'
+        )
+        self.assertEqual(cfg["HOST"], "aws-0-ap-south-1.pooler.supabase.com")
+        self.assertEqual(cfg["PORT"], "5432")
+        self.assertEqual(cfg["USER"], "postgres.projref")
+        self.assertEqual(cfg["PASSWORD"], "Pass@8867#Extra/Part")
+        self.assertEqual(cfg["NAME"], "postgres")
+        self.assertEqual(cfg["OPTIONS"].get("sslmode"), "require")
+
+    def test_parses_pgbouncer_6543_pooler_disables_cursors(self):
+        from studyai_backend.settings import _parse_postgres_database_url
+
+        cfg = _parse_postgres_database_url(
+            "postgresql://postgres.projref:CleanPass123@aws-0-ap-south-1.pooler.supabase.com:6543/postgres"
+        )
+        self.assertEqual(cfg["PORT"], "6543")
+        self.assertEqual(cfg["CONN_MAX_AGE"], 0)
+        self.assertTrue(cfg.get("DISABLE_SERVER_SIDE_CURSORS"))
+        self.assertEqual(cfg["OPTIONS"].get("sslmode"), "require")

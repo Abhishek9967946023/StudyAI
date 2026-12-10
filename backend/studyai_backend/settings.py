@@ -218,34 +218,64 @@ WSGI_APPLICATION = 'studyai_backend.wsgi.application'
 # =============================================================================
 # Database Configuration
 # =============================================================================
-database_url = os.environ.get('DATABASE_URL', '').strip()
+def _parse_postgres_database_url(raw_url: str) -> dict:
+    """
+    Parses DATABASE_URL safely even when passwords contain unencoded reserved
+    URI characters (e.g. '#', '@', '/', '?') or accidental surrounding quotes.
+    """
+    import re
+    import urllib.parse
+
+    clean_url = (raw_url or '').strip().strip('"').strip("'")
+    parsed = urllib.parse.urlparse(clean_url)
+    query_params = urllib.parse.parse_qs(parsed.query)
+    db_host = parsed.hostname or 'localhost'
+    db_port = str(parsed.port or 5432)
+    db_name = urllib.parse.unquote(parsed.path.lstrip('/')) or 'studyai_db'
+    db_user = urllib.parse.unquote(parsed.username or 'postgres')
+    db_password = urllib.parse.unquote(parsed.password or '')
+
+    # Rescue URLs where unencoded '#', '/', or '?' inside password truncated netloc early
+    fallback_match = re.match(
+        r'^(?:postgres|postgresql)://([^:/?#]+):(.+)@([A-Za-z0-9.-]+)(?::(\d+))?/([^?#]+)(?:\?([^#]*))?$',
+        clean_url,
+    )
+    if fallback_match and (('.' not in db_host and db_host not in ('localhost', 'db')) or not parsed.path.strip('/')):
+        fb_user, fb_pass, fb_host, fb_port, fb_name, fb_query = fallback_match.groups()
+        db_user = urllib.parse.unquote(fb_user)
+        db_password = urllib.parse.unquote(fb_pass)
+        db_host = fb_host
+        db_port = fb_port or '5432'
+        db_name = urllib.parse.unquote(fb_name.lstrip('/')) or 'studyai_db'
+        query_params = urllib.parse.parse_qs(fb_query or '')
+
+    sslmode = (query_params.get('sslmode', [''])[0] or '').strip()
+    if not sslmode and db_host not in ('localhost', '127.0.0.1', 'db'):
+        sslmode = 'require'
+    db_options = {'sslmode': sslmode} if sslmode else {}
+    config = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': db_name,
+        'USER': db_user,
+        'PASSWORD': db_password,
+        'HOST': db_host,
+        'PORT': db_port,
+        'CONN_MAX_AGE': 0 if db_port == '6543' else 60,
+        'OPTIONS': db_options,
+    }
+    if db_port == '6543':
+        config['DISABLE_SERVER_SIDE_CURSORS'] = True
+    return config
+
+
+database_url = os.environ.get('DATABASE_URL', '').strip().strip('"').strip("'")
 USE_POSTGRES = os.environ.get('USE_POSTGRES', 'False').lower() in ('true', '1')
 
 if database_url.startswith(('postgres://', 'postgresql://')) or USE_POSTGRES:
     if database_url:
-        import urllib.parse
-        parsed = urllib.parse.urlparse(database_url)
-        query_params = urllib.parse.parse_qs(parsed.query)
-        db_host = parsed.hostname or 'localhost'
-        db_port = str(parsed.port or 5432)
-        sslmode = (query_params.get('sslmode', [''])[0] or '').strip()
-        if not sslmode and db_host not in ('localhost', '127.0.0.1', 'db'):
-            sslmode = 'require'
-        db_options = {'sslmode': sslmode} if sslmode else {}
         DATABASES = {
-            'default': {
-                'ENGINE': 'django.db.backends.postgresql',
-                'NAME': urllib.parse.unquote(parsed.path.lstrip('/')) or 'studyai_db',
-                'USER': urllib.parse.unquote(parsed.username or 'postgres'),
-                'PASSWORD': urllib.parse.unquote(parsed.password or ''),
-                'HOST': db_host,
-                'PORT': db_port,
-                'CONN_MAX_AGE': 0 if db_port == '6543' else 60,
-                'OPTIONS': db_options,
-            }
+            'default': _parse_postgres_database_url(database_url)
         }
-        if db_port == '6543':
-            DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
     else:
         db_pass = os.environ.get('DB_PASSWORD')
         if not db_pass and not DEBUG:
