@@ -132,3 +132,35 @@ class EmailDeliveryAndCookieConfigTests(TestCase):
         self.assertEqual(cookie["samesite"], "None")
         self.assertTrue(cookie["secure"])
         self.assertTrue(cookie["httponly"])
+
+
+class SingleHostSpaRoutingTests(TestCase):
+    def test_root_and_nested_spa_routes_serve_index_html_when_bundle_exists(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dist_dir = Path(tmpdir)
+            (dist_dir / "index.html").write_text("<!doctype html><html><body>StudyAI SPA</body></html>", encoding="utf-8")
+
+            with override_settings(FRONTEND_DIST_DIR=dist_dir):
+                root_resp = self.client.get("/")
+                self.assertEqual(root_resp.status_code, 200)
+                self.assertIn(b"StudyAI SPA", root_resp.content)
+                self.assertIn("no-cache", root_resp["Cache-Control"])
+
+                nested_resp = self.client.get("/exam/42")
+                self.assertEqual(nested_resp.status_code, 200)
+                self.assertIn(b"StudyAI SPA", nested_resp.content)
+
+                # Unknown API routes or missing Vite chunks must never swallow into index.html
+                api_missing = self.client.get("/api/nonexistent-endpoint-check/")
+                self.assertEqual(api_missing.status_code, 404)
+                asset_missing = self.client.get("/assets/missing-chunk.js")
+                self.assertEqual(asset_missing.status_code, 404)
+
+    def test_root_returns_json_status_when_frontend_bundle_absent(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(FRONTEND_DIST_DIR=Path(tmpdir)):
+                resp = self.client.get("/")
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.json()["status"], "online")

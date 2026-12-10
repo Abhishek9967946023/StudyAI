@@ -1,8 +1,9 @@
 # =============================================================================
 # StudyAI — Render Free Tier Blueprint (render.yaml)
 # =============================================================================
-# Zero-cost Django + Tesseract OCR + Poppler + Gunicorn deployment on Render:
+# Zero-cost Full-Stack deployment on Render (React + Vite + Django + OCR):
 # - Render builds Dockerfile.backend remotely in Render's cloud (no local Docker needed).
+# - Bundles responsive React frontend (for mobile & desktop) + Django API on 1 HTTPS URL.
 # - Runs 1 Gunicorn worker x 4 threads tuned for Render Free Tier (512 MB RAM).
 # - Connects permanently to Supabase Free PostgreSQL + Supabase Free Object Storage.
 # =============================================================================
@@ -22,8 +23,10 @@ services:
         generateValue: true
       - key: DJANGO_SECURE_SSL_REDIRECT
         value: "False"
+      # Keep False when serving React + Django on the same Render URL (best for mobile Safari/Chrome).
+      # Change to "True" only if hosting frontend on a separate domain (e.g. Cloudflare Pages).
       - key: CROSS_SITE_COOKIES
-        value: "True"
+        value: "False"
       - key: AI_PROVIDER
         value: "gemini"
       - key: GEMINI_MODEL
@@ -32,11 +35,12 @@ services:
         value: "1"
       - key: SUPABASE_STORAGE_BUCKET
         value: "studyai-documents"
-      # Set these securely in Render Dashboard -> Environment before live traffic:
+      # Optional: set only if deploying a separate frontend domain (e.g. https://studyai.pages.dev)
       - key: FRONTEND_URL
-        sync: false
+        value: ""
       - key: CORS_ALLOWED_ORIGINS
-        sync: false
+        value: ""
+      # Required secrets — enter safely in Render Dashboard during Blueprint setup:
       - key: DATABASE_URL
         sync: false
       - key: SUPABASE_URL
@@ -45,10 +49,6 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: EMAIL_HOST_USER
-        sync: false
-      - key: EMAIL_HOST_PASSWORD
-        sync: false
       - key: BREVO_API_KEY
         sync: false
       - key: BREVO_SENDER_EMAIL
@@ -56,4 +56,8 @@ services:
       - key: DEFAULT_FROM_EMAIL
         sync: false
       - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
         sync: false

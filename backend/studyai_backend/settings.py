@@ -322,6 +322,12 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATIC_ROOT.mkdir(parents=True, exist_ok=True)
 
+# Optional compiled React SPA bundle served via WhiteNoise + Django fallback for all-in-one hosting
+frontend_dist_env = os.environ.get('FRONTEND_DIST_DIR', '').strip()
+FRONTEND_DIST_DIR = Path(frontend_dist_env).resolve() if frontend_dist_env else (PROJECT_ROOT / 'frontend' / 'dist')
+if FRONTEND_DIST_DIR.is_dir():
+    WHITENOISE_ROOT = FRONTEND_DIST_DIR
+
 # Media files (for uploaded documents)
 MEDIA_URL = 'media/'
 media_root_env = os.environ.get('MEDIA_ROOT')
