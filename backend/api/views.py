@@ -1380,6 +1380,22 @@ def get_document_summary_view(request, doc_id):
     cached_modes = summary_data.get("modes", {}) if isinstance(summary_data, dict) else {}
     mode_guide = cached_modes.get(requested_mode) if not force_refresh else None
 
+    if (
+        not force_refresh
+        and (not mode_guide or not mode_guide.get("sections") or not mode_guide.get("response"))
+        and doc.status in ('QUEUED', 'PROCESSING')
+    ):
+        return JsonResponse({
+            "id": doc.id,
+            "document_id": doc.id,
+            "title": doc.title,
+            "status": doc.status,
+            "processing": True,
+            "progress": doc.processing_progress,
+            "stage": doc.processing_stage,
+            "message": doc.processing_message or "Document is still being analyzed. Summary will appear shortly.",
+        }, status=202)
+
     # Check if we need to synthesize via the new summary engine
     effective_text = doc.raw_text
     if not effective_text:
@@ -1415,19 +1431,21 @@ def get_document_summary_view(request, doc_id):
         doc.set_summary(summary_data)
         doc.save(update_fields=['summary_json', 'subject', 'updated_at'])
 
-    # Recalculate legacy cached scores; older reports were artificially floored.
-    current_quality = validate_summary_quality(effective_text, mode_guide)
-    if mode_guide.get("quality_report") != current_quality:
-        mode_guide["quality_report"] = current_quality
-        summary_data = summary_data if isinstance(summary_data, dict) else {}
-        if not isinstance(summary_data.get("modes"), dict):
-            summary_data["modes"] = {}
-        summary_data["modes"][requested_mode] = mode_guide
-        summary_data["active_mode"] = requested_mode
-        summary_data["study_guide"] = mode_guide
-        summary_data["quality_report"] = current_quality
-        doc.set_summary(summary_data)
-        doc.save(update_fields=['summary_json', 'updated_at'])
+    # Recalculate only legacy cached quality reports lacking current metric_scope metadata.
+    existing_qr = mode_guide.get("quality_report")
+    if not isinstance(existing_qr, dict) or existing_qr.get("metric_scope") != "heuristic_source_feature_overlap_not_fact_check":
+        current_quality = validate_summary_quality(effective_text, mode_guide)
+        if existing_qr != current_quality:
+            mode_guide["quality_report"] = current_quality
+            summary_data = summary_data if isinstance(summary_data, dict) else {}
+            if not isinstance(summary_data.get("modes"), dict):
+                summary_data["modes"] = {}
+            summary_data["modes"][requested_mode] = mode_guide
+            summary_data["active_mode"] = requested_mode
+            summary_data["study_guide"] = mode_guide
+            summary_data["quality_report"] = current_quality
+            doc.set_summary(summary_data)
+            doc.save(update_fields=['summary_json', 'updated_at'])
 
     topics = list(doc.topics.all())
 

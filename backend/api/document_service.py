@@ -559,8 +559,11 @@ def extract_text_from_pdf(file_bytes: bytes, progress_callback: Any = None) -> P
         for idx in range(page_count):
             p = doc[idx]
             page_text = p.get_text("text") or ""
-            tables, table_status = _extract_pdf_tables(p)
             image_count, vector_graphic_count, visual_status = _inspect_pdf_visual_content(p)
+            if isinstance(vector_graphic_count, int) and vector_graphic_count > 600:
+                tables, table_status = [], "UNAVAILABLE"
+            else:
+                tables, table_status = _extract_pdf_tables(p)
             combined_text = "\n\n".join(part for part in [page_text, "\n\n".join(tables)] if part)
             cleaned_page = clean_text(combined_text)
             pages_data.append({

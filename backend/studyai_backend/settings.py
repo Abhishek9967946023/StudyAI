@@ -384,6 +384,8 @@ OLLAMA_TIMEOUT = int(os.environ.get('OLLAMA_TIMEOUT', '120'))
 AI_PROVIDER = os.environ.get('AI_PROVIDER', 'ollama').strip().lower()
 AI_FALLBACK_PROVIDER = os.environ.get('AI_FALLBACK_PROVIDER', '').strip().lower()
 AI_MAX_TOKENS = int(os.environ.get('AI_MAX_TOKENS', '3000'))
+AI_CLOUD_TIMEOUT = int(os.environ.get('AI_CLOUD_TIMEOUT', '30'))
+AI_COOLDOWN_SECONDS = int(os.environ.get('AI_COOLDOWN_SECONDS', '20'))
 try:
     AI_MODEL_PRICING_USD_PER_1M = json.loads(
         os.environ.get('AI_MODEL_PRICING_USD_PER_1M_JSON', '{}')

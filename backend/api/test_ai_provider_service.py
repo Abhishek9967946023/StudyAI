@@ -192,3 +192,37 @@ class AIProviderServiceTests(TestCase):
         self.assertEqual(events[0].failure_code, "provider_request_failed")
         self.assertTrue(events[1].success)
         self.assertTrue(events[1].fallback_used)
+
+    @override_settings(
+        AI_PROVIDER="gemini",
+        AI_FALLBACK_PROVIDER="",
+        GEMINI_API_KEY="cooldown-test-key",
+        GEMINI_MODEL="gemini-cooldown-model",
+        AI_COOLDOWN_SECONDS=30,
+        AI_CLOUD_TIMEOUT=15,
+    )
+    @patch("api.ai_provider_service.urllib.request.urlopen")
+    def test_http_429_triggers_cooldown_without_repeating_network_calls(self, urlopen):
+        from django.core.cache import cache
+        import io
+
+        cache.clear()
+        urlopen.side_effect = urllib.error.HTTPError(
+            url="https://generativelanguage.googleapis.com",
+            code=429,
+            msg="Too Many Requests",
+            hdrs={},
+            fp=io.BytesIO(b'{"error":{"message":"Quota exceeded"}}'),
+        )
+
+        text1, ok1, err1 = query_ai("First prompt", timeout=120)
+        text2, ok2, err2 = query_ai("Second prompt", timeout=120)
+
+        self.assertFalse(ok1)
+        self.assertFalse(ok2)
+        self.assertIsNone(text1)
+        self.assertIsNone(text2)
+        self.assertIn("HTTP 429", err1)
+        self.assertIn("HTTP 429", err2)
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertEqual(urlopen.call_args.kwargs.get("timeout"), 15)

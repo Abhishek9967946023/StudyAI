@@ -403,4 +403,20 @@ $$
         self.assertTrue(result["is_clean"])
         self.assertEqual(result["issues_count"], 0)
 
+    def test_summary_view_returns_202_while_document_is_still_processing(self):
+        doc = Document.objects.create(
+            user=self.user,
+            title="In-Progress Lecture PDF",
+            file_type="pdf",
+            status="PROCESSING",
+            processing_stage="SYNTHESIZING",
+            processing_progress=78,
+            processing_message="Synthesizing study guide...",
+        )
+        resp = self.client.get(f"/api/documents/{doc.id}/summary/?mode=standard")
+        self.assertEqual(resp.status_code, 202)
+        payload = resp.json()
+        self.assertTrue(payload.get("processing"))
+        self.assertEqual(payload.get("progress"), 78)
+
 

@@ -485,10 +485,13 @@ class DocumentPipeline:
                 return self._handle_cancellation(doc)
 
             self.heartbeat(doc, 'AI_ANALYSIS', 58, 'Discovering subject architecture and hierarchical syllabus tree...')
+            close_old_connections()
 
-            # Pre-flight Ollama health check
-            ollama_health = check_ollama_status()
-            logger.info(f"[DOC {self.doc_id}] Ollama Status: online={ollama_health.get('is_online')}, model={ollama_health.get('configured_model')}")
+            # Check Ollama status only when Ollama is the active provider (avoid dead socket timeout in cloud)
+            active_ai_provider = str(getattr(settings, 'AI_PROVIDER', 'ollama') or 'ollama').strip().lower()
+            if active_ai_provider == 'ollama':
+                ollama_health = check_ollama_status()
+                logger.info(f"[DOC {self.doc_id}] Ollama Status: online={ollama_health.get('is_online')}, model={ollama_health.get('configured_model')}")
 
             # 1. Subject Understanding Engine: Discover discipline, purpose, problems solved, applications
             subject_model = SubjectUnderstandingEngine.analyze_and_persist_subject(doc)
@@ -542,8 +545,9 @@ class DocumentPipeline:
             verified_subject = study_guide.get("subject") or (detected_subject if detected_subject != "General Education" else "Computer Science")
             doc.subject = verified_subject
 
-            # Pre-generate teaching for top discovered topics with continuous heartbeat
+            # Pre-warm teaching for the primary topic; remaining topics teach on-demand when clicked
             self.heartbeat(doc, 'TEACHING', 87, 'Pre-computing deep pedagogical teaching material...')
+            close_old_connections()
 
             def teach_heartbeat_cb(topic_obj, current_idx, total_cnt):
                 if self.check_cancelled(doc):
@@ -556,7 +560,7 @@ class DocumentPipeline:
                     f"Indexing pedagogical material for topic {current_idx} of {total_cnt} ({topic_obj.name[:30]})..."
                 )
 
-            DeepTopicTeachingEngine.batch_teach_document(doc, max_topics=5, heartbeat_cb=teach_heartbeat_cb)
+            DeepTopicTeachingEngine.batch_teach_document(doc, max_topics=1, heartbeat_cb=teach_heartbeat_cb)
 
             # Calculate document coverage matrix
             coverage_matrix = DocumentCoverageEngine.calculate_coverage(doc)
@@ -612,6 +616,7 @@ class DocumentPipeline:
 
     def _handle_failure(self, doc: Document, error_code: str, error_message: str):
         try:
+            close_old_connections()
             doc.status = 'FAILED'
             doc.processing_stage = 'FAILED'
             doc.processing_error_code = error_code

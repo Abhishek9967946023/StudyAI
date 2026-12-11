@@ -1,5 +1,6 @@
 """Server-side adapters for configurable generative AI providers."""
 
+import hashlib
 import json
 import logging
 import time
@@ -10,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, Optional, Tuple
 
 from django.conf import settings
+from django.core.cache import cache
 
 from .ollama_service import check_ollama_status, query_ollama
 
@@ -147,6 +149,11 @@ def _extract_usage(provider: str, response_data: Dict[str, Any]) -> Dict[str, Op
     return {"prompt_tokens": None, "completion_tokens": None}
 
 
+def _cooldown_cache_key(provider: str, model: str, api_key: str) -> str:
+    key_fp = hashlib.sha256((api_key or "").encode("utf-8")).hexdigest()[:10]
+    return f"studyai:ai_cooldown:{provider}:{model}:{key_fp}"
+
+
 def _request_provider(
     provider: str,
     prompt: str,
@@ -167,8 +174,17 @@ def _request_provider(
         return None, False, "OPENAI_API_KEY is required for the default OpenAI endpoint.", {}
 
     target_model = _target_model(provider, model)
+    cooldown_seconds = int(getattr(settings, "AI_COOLDOWN_SECONDS", 20) or 0)
+    cooldown_key = _cooldown_cache_key(provider, target_model, api_key) if cooldown_seconds > 0 else ""
+    if cooldown_key:
+        cached_err = cache.get(cooldown_key)
+        if cached_err:
+            return None, False, str(cached_err), {}
+
     temp = temperature if temperature is not None else getattr(settings, "OLLAMA_TEMPERATURE", 0.2)
-    request_timeout = timeout if timeout is not None else getattr(settings, "OLLAMA_TIMEOUT", 120)
+    cloud_timeout = int(getattr(settings, "AI_CLOUD_TIMEOUT", 30) or 30)
+    raw_timeout = timeout if timeout is not None else getattr(settings, "OLLAMA_TIMEOUT", 120)
+    request_timeout = min(int(raw_timeout), cloud_timeout)
     token_limit = max_tokens or getattr(settings, "AI_MAX_TOKENS", 3000)
     headers = {"Content-Type": "application/json", "User-Agent": "StudyAI-Backend"}
 
@@ -220,7 +236,17 @@ def _request_provider(
         with urllib.request.urlopen(request, timeout=request_timeout) as response:
             response_data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
-        return None, False, f"{provider} API returned HTTP {error.code}.", {}
+        err_snippet = ""
+        try:
+            err_snippet = error.read().decode("utf-8", errors="ignore").strip()[:180]
+        except Exception:
+            pass
+        err_msg = f"{provider} API returned HTTP {error.code}."
+        if err_snippet:
+            logger.warning("%s Detail: %s", err_msg, err_snippet)
+        if cooldown_key and error.code in (401, 403, 404, 429):
+            cache.set(cooldown_key, err_msg, timeout=cooldown_seconds)
+        return None, False, err_msg, {}
     except urllib.error.URLError as error:
         reason = str(error.reason)
         return None, False, f"{provider} API request failed: {reason[:200]}", {}
